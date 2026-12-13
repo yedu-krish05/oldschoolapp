@@ -286,5 +286,141 @@ void main() {
       });
       await tester.pump(const Duration(seconds: 6));
     });
+
+    testWidgets(
+        'LanJoinRoomScreen Paste Invite Data validates malformed payloads and populates valid ones to join',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'nb_sound_enabled': false,
+        'nb_haptics_enabled': false,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final server = LanHostServer();
+      final port = await tester.runAsync(() {
+        return server.start(
+          bindAddress: InternetAddress.loopbackIPv4,
+          port: 0,
+        );
+      });
+      server.createHostedRoom(
+        gameType: GameType.sos,
+        hostPlayerId: 'host-paste',
+        hostUsername: 'Alice',
+        autoStartWhenAllReady: false,
+        roomCode: 'PST123',
+      );
+
+      final ctrl = LanSessionController(
+        clientFactory: () => LanClient(autoReconnect: false),
+        prefs: prefs,
+      );
+      final router = GoRouter(
+        initialLocation: '/lan/join',
+        routes: [
+          GoRoute(
+            path: '/lan/join',
+            builder: (_, __) => const LanJoinRoomScreen(),
+          ),
+          GoRoute(
+            path: '/lan/room',
+            builder: (_, __) => const LanRoomScreen(),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            lanSessionProvider.overrideWith((_) => ctrl),
+          ],
+          child: MaterialApp.router(
+            theme: NotebookTheme.light(),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Paste Invite Data panel
+      expect(find.text('Scan QR Code'), findsOneWidget);
+      await tester.tap(find.text('Paste Invite Data'));
+      await tester.pumpAndSettle();
+
+      // Invalid invite payload shows validation error gracefully
+      await tester.enterText(
+        find.byKey(const Key('paste_invite_field')),
+        '{"app":"wrong_app","host":"1.2.3.4","port":4567,"code":"ABCD","game":"sos"}',
+      );
+      await tester.ensureVisible(find.text('Apply Invite Data'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply Invite Data'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('not a Notebook Club LAN room'),
+        findsOneWidget,
+      );
+
+      // Valid invite payload populates host, port, and room code fields
+      final validPayload = LanQrPayload(
+        host: '127.0.0.1',
+        port: port!,
+        roomCode: 'PST123',
+        gameType: GameType.sos,
+      ).encode();
+      await tester.enterText(
+        find.byKey(const Key('paste_invite_field')),
+        validPayload,
+      );
+      await tester.ensureVisible(find.text('Apply Invite Data'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply Invite Data'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Loaded SOS (PST123)'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Host IP Address'))
+            .controller
+            ?.text,
+        '127.0.0.1',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Port'))
+            .controller
+            ?.text,
+        '$port',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Room Code'))
+            .controller
+            ?.text,
+        'PST123',
+      );
+
+      // Join Room succeeds without using the camera
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Your Player Name'),
+        'PasteSam',
+      );
+      await tester.ensureVisible(find.text('Join Room'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Join Room'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LanRoomScreen), findsOneWidget);
+      expect(find.text('PasteSam'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await ctrl.leaveOrClose();
+        await server.stop();
+      });
+      await tester.pump(const Duration(seconds: 6));
+    });
   });
 }

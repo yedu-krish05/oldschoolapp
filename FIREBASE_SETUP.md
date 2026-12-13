@@ -2,7 +2,7 @@
 
 Guide to optionally enabling **Firebase Authentication** and **Spark-plan Cloud Firestore backup/synchronization** in **The Notebook Club**.
 
-> **Default Behavior**: Firebase is **disabled by default** (`ENABLE_FIREBASE=false`). All six games, local profiles (`SqfliteProfileStore` on Android, `PrefsProfileStore` on Web), match history, and Android LAN multiplayer run completely offline without Firebase.
+> **Default Behavior**: Firebase is **disabled by default** (`ENABLE_FIREBASE=false`). All six games, local profiles (SQLite on Android with a SharedPreferences fallback), match history, and Android LAN multiplayer run completely offline without Firebase.
 
 ---
 
@@ -29,27 +29,24 @@ Spark daily quotas apply to Firestore (50,000 reads/day, 20,000 writes/day, 20,0
 2. **Authentication** → *Sign-in method*:
    - **Email/Password** (Enable)
    - **Anonymous** (Optional — enable if using Firebase guest sessions before email upgrade)
-   - **Google** (Optional — set support email; requires SHA-1/SHA-256 for Android and Web OAuth client ID for Web)
+   - **Google** (Optional — set support email; requires SHA-1/SHA-256 fingerprints for Android)
 3. **Cloud Firestore**: Create database in **Production mode** in your chosen region.
-4. **App Check** *(optional for production)*:
+4. **App Check** *(optional for production, Android-only)*:
    - Register Android with **Play Integrity** (Debug provider in debug builds).
-   - Register Web with **reCAPTCHA v3** and pass `--dart-define=APP_CHECK_WEB_KEY=<SITE_KEY>` when building.
+   - Firebase is Android-only: there is no Web Firebase configuration (the app targets Android only).
 
 ---
 
-## 3. Platform Registration (Android & Web)
+## 3. Platform Registration (Android only — Firebase is not configured for Web)
 
 If re-configuring Firebase for your own project with FlutterFire CLI:
 ```bash
 firebase login
 dart pub global activate flutterfire_cli
-flutterfire configure --platforms=android,web --project=<YOUR_FIREBASE_PROJECT_ID>
+flutterfire configure --platforms=android --project=<YOUR_FIREBASE_PROJECT_ID>
 ```
 - **Android**: Keep `android/app/google-services.json` private (already gitignored). Add SHA-1/SHA-256 fingerprints if using Google Sign-In.
-- **Web Google Sign-In** *(if enabled)*: Add your Web OAuth Client ID meta tag inside `web/index.html` `<head>`:
-  ```html
-  <meta name="google-signin-client_id" content="<YOUR_WEB_CLIENT_ID>.apps.googleusercontent.com">
-  ```
+- **Web**: Not supported. The app targets Android only; no Web Firebase configuration is generated.
 
 ---
 
@@ -71,12 +68,10 @@ Firebase stays disabled unless `ENABLE_FIREBASE=true` is passed at compile time:
 - **Default Offline-First Build (Firebase disabled)**:
   ```bash
   flutter run
-  flutter run -d chrome
   ```
 - **Firebase Auth + Spark Firestore Sync Enabled**:
   ```bash
   flutter run --dart-define=ENABLE_FIREBASE=true
-  flutter run -d chrome --dart-define=ENABLE_FIREBASE=true
   ```
 - **Local Firebase Emulator Suite** *(only if testing locally with emulators installed)*:
   ```bash
@@ -90,7 +85,8 @@ Firebase stays disabled unless `ENABLE_FIREBASE=true` is passed at compile time:
 
 ## 6. Offline-First Sync Behavior & Limitations
 
-- Local SQLite (`sync_queue` table in DB v2 on Android) and `SharedPreferences` (`nb_sync_queue_v1` on Web) queue profile edits, completed matches, and achievement unlocks when offline or deferred, syncing automatically upon sign-in, session restoration, local mutations, app resume, or tapping **Sync Now** in Settings/Profile.
+- Local SQLite (`sync_queue` table in DB v2 on Android, with a SharedPreferences fallback queue) queues profile edits, completed matches, and achievement unlocks when offline or deferred, syncing automatically upon sign-in, session restoration, local mutations, app resume, or tapping **Sync Now** in Settings/Profile.
 - **Limitations**:
   - Without trusted Cloud Functions, client-computed stats and XP under `users/{uid}` are personal backups only and should not be treated as anti-cheat global leaderboards.
+  - Club Social and global leaderboards are disabled in Spark builds (their providers require Cloud Functions mode, which is off by default); their screens show an unavailable state instead of querying rule-denied collections. Profile sync, LAN, and offline play are unaffected.
   - Daily challenge reward claims (`Cloud Functions`) and custom photo uploads (`Firebase Storage`) are stubbed out in this architecture: `ProfileRepository.claimDailyChallenge` and `ProfileRepository.uploadAvatarBytes` throw `UnsupportedError`, and `supportsDailyChallengeClaim` is `false`, so the dashboard hides the claim button (showing the XP badge) instead of surfacing that error.

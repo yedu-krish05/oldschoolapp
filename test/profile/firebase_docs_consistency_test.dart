@@ -18,7 +18,9 @@ void main() {
         // Opt-in flags.
         expect(firebaseSetup, contains('--dart-define=ENABLE_FIREBASE=true'));
         expect(firebaseSetup, contains('USE_CLOUD_FUNCTIONS'));
-        expect(firebaseSetup, contains('APP_CHECK_WEB_KEY'));
+        // Firebase is Android-only; no Web App Check key anymore.
+        expect(firebaseSetup, contains('Android-only'));
+        expect(firebaseSetup, isNot(contains('APP_CHECK_WEB_KEY')));
 
         // Owner-scoped Firestore layout and rules deployment.
         expect(firebaseSetup, contains('users/{uid}'));
@@ -27,9 +29,9 @@ void main() {
           contains('firebase deploy --only firestore:rules'),
         );
 
-        // Offline queue persistence on both platforms.
+        // Offline queue persistence (SQLite primary, SharedPreferences fallback).
         expect(firebaseSetup, contains('sync_queue'));
-        expect(firebaseSetup, contains('nb_sync_queue_v1'));
+        expect(firebaseSetup, contains('SharedPreferences fallback queue'));
 
         // Stubbed Blaze/Storage features are documented as such.
         expect(firebaseSetup, contains('UnsupportedError'));

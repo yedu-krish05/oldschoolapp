@@ -9,7 +9,6 @@ import 'package:the_notebook_club/features/auth/presentation/auth_controller.dar
 import 'package:the_notebook_club/features/games/hangman/domain/hangman_engine.dart';
 import 'package:the_notebook_club/features/games/shared/domain/game_types.dart';
 import 'package:the_notebook_club/features/multiplayer/data/multiplayer_repository.dart';
-import 'package:the_notebook_club/features/multiplayer/presentation/lan_providers.dart';
 
 /// Shared Lobby screen for any of the 6 games: pick local modes, configure
 /// game rules, view rules/tutorials, or start/join online multiplayer rooms.
@@ -43,7 +42,6 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
     final onlineMultiplayerRepo = ref.watch(multiplayerRepositoryProvider);
     final onlineReady =
         fb.initialized && user != null && onlineMultiplayerRepo != null;
-    final isWeb = ref.watch(isWebPlatformProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -161,21 +159,10 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
                 // Local Wi-Fi / Hotspot Multiplayer (LAN)
                 const NotebookSectionHeader(title: 'Local Wi-Fi Multiplayer'),
                 const SizedBox(height: 10),
-                if (isWeb) ...[
-                  SketchCard(
-                    backgroundColor: colors.paperAlt,
-                    child: Text(
-                      'Hosting a local Wi-Fi server requires the Android application. On Web, you can still join an Android-hosted room or play local games.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    if (!isWeb)
                       InkButton(
                         label: 'Host LAN Room',
                         icon: Icons.wifi_tethering_rounded,
@@ -187,7 +174,7 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
                     InkButton(
                       label: 'Join LAN Room',
                       icon: Icons.qr_code_scanner_rounded,
-                      outlined: !isWeb,
+                      outlined: false,
                       color: colors.accentBlue,
                       onPressed: () => context.push('/lan/join'),
                     ),

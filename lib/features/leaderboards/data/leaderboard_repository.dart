@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:the_notebook_club/core/config/app_config.dart';
 import 'package:the_notebook_club/core/routing/app_router.dart';
 
 class LeaderboardEntry extends Equatable {
@@ -78,7 +79,7 @@ class LeaderboardRepository {
 
 final leaderboardRepositoryProvider = Provider<LeaderboardRepository?>((ref) {
   final fb = ref.watch(firebaseStatusProvider);
-  if (!fb.initialized) return null;
+  if (!fb.initialized || !AppConfig.useCloudFunctions) return null;
   return LeaderboardRepository();
 });
 

@@ -27,12 +27,6 @@ class AppConfig {
     defaultValue: 'localhost',
   );
 
-  /// Optional Web ReCaptcha v3 / Enterprise site key for Firebase App Check.
-  static const String appCheckWebRecaptchaKey = String.fromEnvironment(
-    'APP_CHECK_WEB_KEY',
-    defaultValue: '',
-  );
-
   /// Enable Cloud Functions + RTDB backend (requires Blaze plan or Emulator Suite).
   /// Defaults to `true` when `USE_FIREBASE_EMULATOR=true`, otherwise `false`
   /// so the app runs on the Firebase Spark (free) plan via Cloud Firestore.

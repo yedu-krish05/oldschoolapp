@@ -19,7 +19,6 @@ import 'package:the_notebook_club/features/profile/data/cloud_sync_repository.da
 import 'package:the_notebook_club/features/profile/data/cloud_sync_service.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_repository.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_store.dart';
-import 'package:the_notebook_club/features/profile/data/local_profile_store_io.dart';
 import 'package:the_notebook_club/features/profile/data/sync_conflict_resolver.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
 import 'package:the_notebook_club/features/profile/domain/sync_models.dart';
@@ -659,7 +658,7 @@ void main() {
     );
 
     test(
-      '13. Web sync modules do not import dart:io or sqflite and SQLite v1->v2 migration adds sync_queue non-destructively',
+      '13. Platform-neutral sync modules do not import dart:io or sqflite and SQLite v1->v2 migration adds sync_queue non-destructively',
       () async {
         for (final relPath in const [
           'lib/features/profile/domain/sync_models.dart',
@@ -667,7 +666,6 @@ void main() {
           'lib/features/profile/data/cloud_sync_repository.dart',
           'lib/features/profile/data/cloud_sync_service.dart',
           'lib/features/profile/data/local_profile_store_contract.dart',
-          'lib/features/profile/data/local_profile_store_stub.dart',
           'lib/features/profile/presentation/profile_providers.dart',
           'lib/features/profile/presentation/sync_status_card.dart',
         ]) {
@@ -675,12 +673,12 @@ void main() {
           expect(
             src,
             isNot(contains("import 'dart:io'")),
-            reason: '$relPath must remain Web-safe (no dart:io)',
+            reason: '$relPath must remain platform-neutral (no dart:io)',
           );
           expect(
             src,
             isNot(contains("import 'package:sqflite")),
-            reason: '$relPath must remain Web-safe (no sqflite)',
+            reason: '$relPath must remain platform-neutral (no sqflite)',
           );
         }
 

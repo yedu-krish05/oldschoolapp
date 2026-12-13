@@ -26,17 +26,32 @@ class FirebaseBootstrapResult {
 class FirebaseBootstrap {
   const FirebaseBootstrap._();
 
+  /// Firebase (Auth + Firestore sync) is Android-only. Flutter Web remains
+  /// fully supported for gameplay/LAN-joining, but Firebase must never
+  /// initialize in a browser, even with ENABLE_FIREBASE=true. Returning
+  /// `initialized: false` keeps every Firebase provider unconfigured and
+  /// the app on its local/offline paths.
+  @visibleForTesting
+  static bool isFirebaseSupportedOnPlatform(bool isWeb) => !isWeb;
+
   static Future<FirebaseBootstrapResult> initialize() async {
+    if (!isFirebaseSupportedOnPlatform(kIsWeb)) {
+      return const FirebaseBootstrapResult(
+        initialized: false,
+        usingEmulator: false,
+        rtdbConfigured: false,
+      );
+    }
     try {
       final base = DefaultFirebaseOptions.currentPlatform;
-      final effectiveDbUrl = (base.databaseURL != null &&
-              base.databaseURL!.isNotEmpty)
+      final effectiveDbUrl =
+          (base.databaseURL != null && base.databaseURL!.isNotEmpty)
           ? base.databaseURL
           : AppConfig.databaseUrlOverride.isNotEmpty
-              ? AppConfig.databaseUrlOverride
-              : AppConfig.useFirebaseEmulator
-                  ? 'https://${base.projectId}-default-rtdb.firebaseio.com'
-                  : null;
+          ? AppConfig.databaseUrlOverride
+          : AppConfig.useFirebaseEmulator
+          ? 'https://${base.projectId}-default-rtdb.firebaseio.com'
+          : null;
 
       final options = effectiveDbUrl == base.databaseURL
           ? base
@@ -58,8 +73,9 @@ class FirebaseBootstrap {
         await FirebaseAuth.instance.useAuthEmulator(host, 9099);
         FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
         FirebaseDatabase.instance.useDatabaseEmulator(host, 9000);
-        FirebaseFunctions.instanceFor(region: AppConfig.functionsRegion)
-            .useFunctionsEmulator(host, 5001);
+        FirebaseFunctions.instanceFor(
+          region: AppConfig.functionsRegion,
+        ).useFunctionsEmulator(host, 5001);
         await FirebaseStorage.instance.useStorageEmulator(host, 9199);
 
         return const FirebaseBootstrapResult(
@@ -69,17 +85,13 @@ class FirebaseBootstrap {
         );
       }
 
-      // Activate App Check in live mode when configured.
-      if (!kIsWeb) {
-        await FirebaseAppCheck.instance.activate(
-          androidProvider:
-              kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
-        );
-      } else if (AppConfig.appCheckWebRecaptchaKey.isNotEmpty) {
-        await FirebaseAppCheck.instance.activate(
-          webProvider: ReCaptchaV3Provider(AppConfig.appCheckWebRecaptchaKey),
-        );
-      }
+      // Activate App Check in live mode when configured (Android-only;
+      // web already returned above).
+      await FirebaseAppCheck.instance.activate(
+        androidProvider: kDebugMode
+            ? AndroidProvider.debug
+            : AndroidProvider.playIntegrity,
+      );
 
       return FirebaseBootstrapResult(
         initialized: true,

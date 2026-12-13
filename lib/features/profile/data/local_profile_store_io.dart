@@ -459,9 +459,6 @@ class SqfliteProfileStore implements LocalProfileStore {
 
 /// Selects real SQLite on Android/iOS with SharedPreferences fallback on desktop/tests.
 LocalProfileStore createPlatformProfileStore(SharedPreferences? prefs) {
-  if (kIsWeb) {
-    return PrefsProfileStore(prefs);
-  }
   switch (defaultTargetPlatform) {
     case TargetPlatform.android:
     case TargetPlatform.iOS:

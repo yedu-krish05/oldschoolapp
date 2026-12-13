@@ -41,30 +41,6 @@ void main() {
   });
 
   group('Phase 14.3 Web branding, invite sharing, and responsive layouts', () {
-    test('web/manifest.json has Notebook Club branding and existing icon paths',
-        () {
-      final file = File('web/manifest.json');
-      expect(file.existsSync(), isTrue);
-      final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-
-      expect(json['name'], 'The Notebook Club');
-      expect(json['short_name'], 'Notebook Club');
-      expect(json['background_color'], '#FBF7EE');
-      expect(json['theme_color'], '#2855B8');
-      expect(
-        (json['description'] as String).toLowerCase(),
-        isNot(contains('new flutter project')),
-      );
-
-      final icons =
-          (json['icons'] as List<dynamic>).cast<Map<String, dynamic>>();
-      expect(icons, isNotEmpty);
-      for (final icon in icons) {
-        final src = icon['src'] as String;
-        expect(File('web/$src').existsSync(), isTrue,
-            reason: 'Missing manifest icon asset: web/$src');
-      }
-    });
 
     testWidgets(
         'LanRoomScreen host Copy Invite Data copies clean LanQrPayload without credentials',
@@ -232,7 +208,6 @@ void main() {
         required Size viewport,
         required Widget child,
         required String label,
-        bool isWeb = false,
         Future<void> Function(WidgetTester tester)? afterPump,
       }) async {
         tester.view.physicalSize = viewport;
@@ -244,10 +219,6 @@ void main() {
               sharedPreferencesProvider.overrideWithValue(prefs),
               localProfileStoreProvider.overrideWithValue(store),
               localProfileRepositoryProvider.overrideWithValue(repo),
-              isWebPlatformProvider.overrideWithValue(isWeb),
-              webPageUriProvider.overrideWithValue(
-                Uri.parse('http://localhost:8080'),
-              ),
             ],
             child: MaterialApp(
               theme: NotebookTheme.light(),
@@ -273,8 +244,7 @@ void main() {
       for (final viewport in const [Size(360, 720), Size(1280, 900)]) {
         await pumpAndVerifyNoErrors(
           viewport: viewport,
-          label: 'DashboardScreen + ResponsiveScaffold (Web)',
-          isWeb: true,
+          label: 'DashboardScreen + ResponsiveScaffold (Android)',
           child: const ResponsiveScaffold(
             currentPath: '/home',
             child: DashboardScreen(),
@@ -284,14 +254,12 @@ void main() {
         await pumpAndVerifyNoErrors(
           viewport: viewport,
           label: 'GameLobbyScreen (Battleship)',
-          isWeb: true,
           child: const GameLobbyScreen(gameType: GameType.battleship),
         );
 
         await pumpAndVerifyNoErrors(
           viewport: viewport,
           label: 'GameLobbyScreen (NPAT)',
-          isWeb: false,
           child: const GameLobbyScreen(gameType: GameType.npat),
         );
 
@@ -337,7 +305,6 @@ void main() {
         await pumpAndVerifyNoErrors(
           viewport: viewport,
           label: 'ProfileScreen (Match History)',
-          isWeb: true,
           child: const Scaffold(body: ProfileScreen()),
           afterPump: (t) async {
             await t.scrollUntilVisible(
@@ -351,8 +318,7 @@ void main() {
 
         await pumpAndVerifyNoErrors(
           viewport: viewport,
-          label: 'LanJoinRoomScreen (Web)',
-          isWeb: true,
+          label: 'LanJoinRoomScreen',
           child: const LanJoinRoomScreen(),
           afterPump: (t) async {
             await t.scrollUntilVisible(

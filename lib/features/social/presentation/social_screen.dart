@@ -94,6 +94,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
   Widget build(BuildContext context) {
     final colors = context.notebookColors;
     final user = ref.watch(authStateProvider).valueOrNull;
+    final social = ref.watch(socialRepositoryProvider);
 
     if (user == null) {
       return Scaffold(
@@ -120,6 +121,28 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
       );
     }
 
+    if (social == null) {
+      // Signed in, but social features are disabled in this build (Spark:
+      // Cloud Functions off). Show an unavailable state instead of
+      // force-unwrapping the provider or querying denied collections.
+      return Scaffold(
+        appBar: AppBar(title: const Text('Club Social')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: EmptyNotebookState(
+              icon: Icons.people_outline_rounded,
+              title: 'Club Social Unavailable',
+              subtitle:
+                  'Online friends, invites, and chat are disabled in this '
+                  'offline-first Spark build. Play Solo vs AI, Pass & Play, '
+                  'or Local Wi-Fi (LAN) instead.',
+            ),
+          ),
+        ),
+      );
+    }
+
     final friends = ref.watch(friendsListProvider).valueOrNull ?? const [];
     final incoming =
         ref.watch(incomingFriendRequestsProvider).valueOrNull ?? const [];
@@ -129,8 +152,6 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
         ref.watch(notificationsProvider).valueOrNull ?? const [];
     final privData = ref.watch(currentPrivateDataProvider).valueOrNull ?? const {};
     final blockedUids = Set<String>.from(privData['blockedUids'] ?? const []);
-    final social = ref.read(socialRepositoryProvider)!;
-
     return DefaultTabController(
       length: 3,
       child: Scaffold(

@@ -1,1 +1,25 @@
-{"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"},"database":{"rules":"database.rules.json"},"storage":{"rules":"storage.rules"},"functions":[{"source":"functions","codebase":"default","ignore":["node_modules",".git","firebase-debug.log","firebase-debug.*.log","*.local"],"predeploy":["npm --prefix \"$RESOURCE_DIR\" run build"]}],"emulators":{"auth":{"port":9099},"functions":{"port":5001},"firestore":{"port":8080},"database":{"port":9000},"storage":{"port":9199},"ui":{"enabled":true,"port":4000},"singleProjectMode":true},"flutter":{"platforms":{"android":{"default":{"projectId":"notetraker-8837d","appId":"1:975662531032:android:451629280af8249737b2ad","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"notetraker-8837d","configurations":{"android":"1:975662531032:android:451629280af8249737b2ad","web":"1:975662531032:web:6c2dece78648992a37b2ad"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "old-school-games-8177e",
+          "appId": "1:251552833353:android:1ec77cd1a07dae48a5c498",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "old-school-games-8177e",
+          "configurations": {
+            "android": "1:251552833353:android:1ec77cd1a07dae48a5c498"
+          }
+        }
+      }
+    }
+  }
+}

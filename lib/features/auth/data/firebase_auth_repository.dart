@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:the_notebook_club/features/auth/domain/auth_repository.dart';
 import 'package:the_notebook_club/features/auth/domain/auth_user.dart';
@@ -124,25 +123,19 @@ class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<AppUser> signInWithGoogle() async {
-    UserCredential cred;
-    if (kIsWeb) {
-      final provider = GoogleAuthProvider();
-      cred = await _auth.signInWithPopup(provider);
-    } else {
-      final account = await _googleSignIn.signIn();
-      if (account == null) {
-        throw FirebaseAuthException(
-          code: 'cancelled',
-          message: 'Google sign-in was cancelled.',
-        );
-      }
-      final googleAuth = await account.authentication;
-      final oauthCred = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
+    final account = await _googleSignIn.signIn();
+    if (account == null) {
+      throw FirebaseAuthException(
+        code: 'cancelled',
+        message: 'Google sign-in was cancelled.',
       );
-      cred = await _auth.signInWithCredential(oauthCred);
     }
+    final googleAuth = await account.authentication;
+    final oauthCred = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+    final cred = await _auth.signInWithCredential(oauthCred);
     final user = cred.user;
     if (user == null) {
       throw FirebaseAuthException(
@@ -224,7 +217,7 @@ class FirebaseAuthRepository implements AuthRepository {
     final hasGoogle = _auth.currentUser?.providerData
             .any((p) => p.providerId == 'google.com') ??
         false;
-    if (!kIsWeb && hasGoogle) {
+    if (hasGoogle) {
       try {
         await _googleSignIn.signOut().timeout(const Duration(seconds: 2));
       } catch (_) {}

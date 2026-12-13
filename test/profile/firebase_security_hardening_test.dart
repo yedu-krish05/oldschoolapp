@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:the_notebook_club/core/config/app_config.dart';
 import 'package:the_notebook_club/core/config/firebase_bootstrap.dart';
 import 'package:the_notebook_club/core/routing/app_router.dart';
 import 'package:the_notebook_club/core/theme/notebook_theme.dart';
@@ -17,12 +18,14 @@ import 'package:the_notebook_club/features/auth/domain/auth_repository.dart';
 import 'package:the_notebook_club/features/auth/domain/auth_user.dart';
 import 'package:the_notebook_club/features/auth/presentation/auth_controller.dart';
 import 'package:the_notebook_club/features/leaderboards/data/leaderboard_repository.dart';
+import 'package:the_notebook_club/features/leaderboards/presentation/leaderboards_screen.dart';
 import 'package:the_notebook_club/features/multiplayer/data/multiplayer_repository.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_store.dart';
 import 'package:the_notebook_club/features/profile/data/profile_repository.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
 import 'package:the_notebook_club/features/social/data/social_repository.dart';
+import 'package:the_notebook_club/features/social/presentation/social_screen.dart';
 import 'package:the_notebook_club/main.dart';
 
 class _MockFirebaseAuth extends Mock implements FirebaseAuth {}
@@ -208,6 +211,12 @@ void main() {
       addTearDown(container.dispose);
 
       expect(container.read(multiplayerRepositoryProvider), isNull);
+
+      // Social/leaderboard providers are likewise disabled on Spark so they
+      // never query rule-denied collections or call undeployed functions.
+      expect(AppConfig.useCloudFunctions, isFalse);
+      expect(container.read(socialRepositoryProvider), isNull);
+      expect(container.read(leaderboardRepositoryProvider), isNull);
     });
 
     test(
@@ -311,6 +320,85 @@ void main() {
         expect(find.textContaining('UnsupportedError'), findsNothing);
         expect(find.byType(SnackBar), findsNothing);
         verifyNever(() => mockRepo.claimDailyChallenge(any()));
+      },
+    );
+
+    testWidgets(
+      'SocialScreen shows unavailable state when social provider is disabled on Spark',
+      (tester) async {
+        NotebookTheme.useGoogleFonts = false;
+        addTearDown(() => NotebookTheme.useGoogleFonts = true);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              firebaseStatusProvider.overrideWithValue(
+                const FirebaseBootstrapResult(
+                  initialized: true,
+                  usingEmulator: false,
+                ),
+              ),
+              authStateProvider.overrideWith(
+                (_) => Stream.value(
+                  const AppUser(
+                    uid: 'user-a',
+                    email: 'a@example.com',
+                    displayName: 'A',
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: NotebookTheme.light(),
+              home: const SocialScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Signed-in on Spark: the social repo is null (Cloud Functions off),
+        // so the screen renders its unavailable state instead of
+        // force-unwrapping the provider or querying denied collections.
+        expect(find.text('Club Social Unavailable'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'LeaderboardsScreen shows unavailable state when leaderboard provider is disabled on Spark',
+      (tester) async {
+        NotebookTheme.useGoogleFonts = false;
+        addTearDown(() => NotebookTheme.useGoogleFonts = true);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              firebaseStatusProvider.overrideWithValue(
+                const FirebaseBootstrapResult(
+                  initialized: true,
+                  usingEmulator: false,
+                ),
+              ),
+              authStateProvider.overrideWith(
+                (_) => Stream.value(
+                  const AppUser(
+                    uid: 'user-a',
+                    email: 'a@example.com',
+                    displayName: 'A',
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: NotebookTheme.light(),
+              home: const LeaderboardsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Firebase Required for Leaderboards'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
 

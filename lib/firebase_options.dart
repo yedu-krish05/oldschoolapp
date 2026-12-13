@@ -17,7 +17,13 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      return web;
+      // Firebase is Android-only in this app. Web builds (Flutter Web support
+      // itself is preserved) must never initialize Firebase Auth/Firestore,
+      // even when ENABLE_FIREBASE=true.
+      throw UnsupportedError(
+        'DefaultFirebaseOptions have not been configured for web - '
+        'Firebase is Android-only in this app.',
+      );
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -49,21 +55,11 @@ class DefaultFirebaseOptions {
     }
   }
 
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyAB8UDFh7y2Cf5aM2MvUYqBarws6yxGSRc',
-    appId: '1:975662531032:web:6c2dece78648992a37b2ad',
-    messagingSenderId: '975662531032',
-    projectId: 'notetraker-8837d',
-    authDomain: 'notetraker-8837d.firebaseapp.com',
-    storageBucket: 'notetraker-8837d.firebasestorage.app',
-    measurementId: 'G-46MN0LHN9X',
-  );
-
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDIy0qHT6ewf49j5G2zUOU6vIkT3z_ovnQ',
-    appId: '1:975662531032:android:451629280af8249737b2ad',
-    messagingSenderId: '975662531032',
-    projectId: 'notetraker-8837d',
-    storageBucket: 'notetraker-8837d.firebasestorage.app',
+    apiKey: 'AIzaSyAOdJtvaqH69Ziy7tX5q5NHUTdVHZ24ZIU',
+    appId: '1:251552833353:android:1ec77cd1a07dae48a5c498',
+    messagingSenderId: '251552833353',
+    projectId: 'old-school-games-8177e',
+    storageBucket: 'old-school-games-8177e.firebasestorage.app',
   );
 }

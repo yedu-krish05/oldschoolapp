@@ -102,18 +102,11 @@ class LanSessionController extends StateNotifier<LanSessionState> {
     SharedPreferences? prefs,
     LanPlayerIdentityStore? identityStore,
     LanHostIdentityStore? hostIdentityStore,
-    bool? isWebOverride,
-    Uri? pageUriOverride,
   })  : _hostServerFactory = hostServerFactory ?? (() => LanHostServer()),
-        _clientFactory = clientFactory ??
-            (() => LanClient(
-                  isWebOverride: isWebOverride,
-                  pageUriOverride: pageUriOverride,
-                )),
+        _clientFactory = clientFactory ?? (() => LanClient()),
         _profileRepository = profileRepository,
         _identityStore = identityStore ?? LanPlayerIdentityStore(prefs),
         _hostIdentityStore = hostIdentityStore ?? LanHostIdentityStore(prefs),
-        _isWeb = isWebOverride ?? kIsWeb,
         super(const LanSessionState());
 
   final LanHostServerFactory _hostServerFactory;
@@ -121,7 +114,6 @@ class LanSessionController extends StateNotifier<LanSessionState> {
   final LocalProfileRepository? _profileRepository;
   final LanPlayerIdentityStore _identityStore;
   final LanHostIdentityStore _hostIdentityStore;
-  final bool _isWeb;
   final Set<String> _recordedMatchKeys = {};
 
   Future<String> getOrCreatePlayerId() => _identityStore.getOrCreatePlayerId();
@@ -139,12 +131,6 @@ class LanSessionController extends StateNotifier<LanSessionState> {
     int port = kDefaultLanPort,
     Object? bindAddress,
   }) async {
-    if (_isWeb) {
-      throw const LanServerException(
-        'unsupported_platform',
-        'Hosting a local Wi-Fi server requires the Android application and is not supported in web browsers.',
-      );
-    }
     final cleanName = hostUsername.trim();
     if (cleanName.length < 2 || cleanName.length > 24) {
       throw const LanClientException(
@@ -458,14 +444,6 @@ class LanSessionController extends StateNotifier<LanSessionState> {
   }
 }
 
-/// Whether the current platform is running inside a Web browser.
-final isWebPlatformProvider = Provider<bool>((ref) => kIsWeb);
-
-/// Optional page URI override for deterministic Web diagnostics testing.
-final webPageUriProvider = Provider<Uri?>(
-  (ref) => ref.watch(isWebPlatformProvider) ? Uri.base : null,
-);
-
 final lanPlayerIdentityProvider = Provider<LanPlayerIdentityStore>((ref) {
   final prefs = ref.watch(sharedPreferencesProvider);
   return LanPlayerIdentityStore(prefs);
@@ -481,13 +459,9 @@ final lanSessionProvider =
   final localProfileRepo = ref.watch(localProfileRepositoryProvider);
   final identityStore = ref.watch(lanPlayerIdentityProvider);
   final hostIdentityStore = ref.watch(lanHostIdentityProvider);
-  final isWeb = ref.watch(isWebPlatformProvider);
-  final pageUri = ref.watch(webPageUriProvider);
   return LanSessionController(
     profileRepository: localProfileRepo,
     identityStore: identityStore,
     hostIdentityStore: hostIdentityStore,
-    isWebOverride: isWeb,
-    pageUriOverride: pageUri,
   );
 });

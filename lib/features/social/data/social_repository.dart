@@ -258,7 +258,7 @@ class SocialRepository {
 
 final socialRepositoryProvider = Provider<SocialRepository?>((ref) {
   final fb = ref.watch(firebaseStatusProvider);
-  if (!fb.initialized) return null;
+  if (!fb.initialized || !AppConfig.useCloudFunctions) return null;
   return SocialRepository();
 });
 

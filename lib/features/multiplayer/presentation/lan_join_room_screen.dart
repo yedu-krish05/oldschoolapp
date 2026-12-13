@@ -189,10 +189,6 @@ class LanJoinRoomScreenState extends ConsumerState<LanJoinRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.notebookColors;
-    final isWeb = ref.watch(isWebPlatformProvider);
-    final pageUri = ref.watch(webPageUriProvider);
-    final isHttpsPage =
-        isWeb && pageUri != null && pageUri.scheme.toLowerCase() == 'https';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Join Local Wi-Fi Room')),
@@ -203,39 +199,6 @@ class LanJoinRoomScreenState extends ConsumerState<LanJoinRoomScreen> {
             child: ListView(
               padding: const EdgeInsets.all(18),
               children: [
-                if (isWeb) ...[
-                  SketchCard(
-                    borderColor:
-                        isHttpsPage ? colors.accentAmber : colors.accentBlue,
-                    backgroundColor: (isHttpsPage
-                            ? colors.accentAmber
-                            : colors.accentBlue)
-                        .withValues(alpha: 0.08),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          isHttpsPage
-                              ? Icons.warning_amber_rounded
-                              : Icons.public_rounded,
-                          color: isHttpsPage
-                              ? colors.accentAmber
-                              : colors.accentBlue,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            isHttpsPage
-                                ? 'HTTPS Mixed-Content Notice: Browsers normally block insecure ws:// connections to LAN IPs from HTTPS pages, and Android LAN hosts do not serve TLS/wss:// certificates. Open this app over HTTP (or http://localhost for local testing), or use the Android app.'
-                                : 'Browser LAN Client: Connect to an Android-hosted room over ws:// on compatible HTTP or http://localhost origins. If camera scanning is unavailable, use Paste Invite Data or manual entry.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
                 if (_scanningQr)
                   SketchCard(
                     child: Column(
