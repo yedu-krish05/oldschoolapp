@@ -190,6 +190,7 @@ class LanRoomManager {
     required String hostPlayerId,
     required String hostUsername,
     String hostAvatarId = 'pen',
+    String? hostClientToken,
     int maxPlayers = 2,
     Map<String, dynamic> config = const {},
     bool autoStartWhenAllReady = true,
@@ -240,6 +241,11 @@ class LanRoomManager {
       lastSeenAt: now,
     );
 
+    // Every host seat is bound to a secret credential. Remote clients only see
+    // the public playerId/username, so they cannot claim this seat without the
+    // token registered here.
+    room.seatTokens[cleanHostId] = _resolveSeatToken(hostClientToken);
+
     _roomsById[roomId] = room;
     _roomIdByCode[code] = roomId;
     return snapshotForPlayer(roomId, cleanHostId)!;
@@ -289,37 +295,23 @@ class LanRoomManager {
 
     room.updatedAt = now;
 
-    // Existing member reconnecting within the grace window.
+    // Existing member reconnecting within the grace window. Seats are bound to
+    // a secret token at creation; playerId/username alone is never sufficient
+    // to reclaim a seat, so a visible host identity cannot be hijacked.
     final existing = room.players[cleanPid];
     if (existing != null) {
       final registeredToken = room.seatTokens[cleanPid];
-      if (registeredToken != null && cleanToken != registeredToken) {
+      if (registeredToken == null) {
         throw const LanRoomException(
           'not_authorized',
-          'Cannot take over another player\'s seat.',
+          'This seat cannot be reclaimed without a valid client secret.',
         );
       }
-      if (existing.connected) {
-        if (registeredToken == null) {
-          final isHostInitialAttach = cleanPid == room.hostPlayerId &&
-              existing.username == cleanName;
-          final isFinishedSameUser = room.status == LanRoomStatus.finished &&
-              existing.username == cleanName;
-          if (!isHostInitialAttach && !isFinishedSameUser) {
-            throw const LanRoomException(
-              'player_already_connected',
-              'This player is already connected in the room.',
-            );
-          }
-        } else if (existing.username != cleanName) {
-          throw const LanRoomException(
-            'player_already_connected',
-            'This player is already connected in the room.',
-          );
-        }
-      }
-      if (registeredToken == null && cleanToken != null) {
-        room.seatTokens[cleanPid] = cleanToken;
+      if (cleanToken == null || cleanToken != registeredToken) {
+        throw const LanRoomException(
+          'not_authorized',
+          'Invalid client secret for this seat.',
+        );
       }
       room.disconnectedAtByPlayer.remove(cleanPid);
       final updated = existing.copyWith(
@@ -360,9 +352,11 @@ class LanRoomManager {
     );
     room.playerOrder.add(cleanPid);
     room.players[cleanPid] = player;
-    if (cleanToken != null) {
-      room.seatTokens[cleanPid] = cleanToken;
-    }
+    // Bind the new seat to its credential so every seat is authenticated and
+    // can only be reclaimed by the client that created it. Callers that do not
+    // supply a token still receive an unguessable one, so the seat can never be
+    // reclaimed with a playerId/username alone.
+    room.seatTokens[cleanPid] = _resolveSeatToken(cleanToken);
 
     return JoinRoomOutcome(
       roomId: roomId,
@@ -1410,6 +1404,16 @@ class LanRoomManager {
         '${gameType.title} only supports 2 players.',
       );
     }
+  }
+
+  String _resolveSeatToken(String? token) {
+    final clean = token?.trim();
+    if (clean != null && clean.isNotEmpty) {
+      return clean;
+    }
+    // Callers that do not supply an explicit credential still get an
+    // unguessable token, so the seat is never unauthenticated.
+    return _uuid.v4();
   }
 
   String _validatePlayerId(String playerId) {

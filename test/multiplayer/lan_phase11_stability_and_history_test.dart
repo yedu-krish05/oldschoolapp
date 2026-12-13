@@ -114,6 +114,7 @@ void main() {
         roomCode: 'MIDREC',
         username: 'Bob',
         playerId: 'guest-bob',
+        clientToken: 'bob-secret',
       );
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await guest.roomStream.firstWhere((r) => r?.status == LanRoomStatus.playing);
@@ -202,6 +203,7 @@ void main() {
         roomCode: room.roomCode,
         username: 'Bob',
         playerId: 'guest-1',
+        clientToken: 'guest-secret',
       );
       await hostCtrl.startGame();
 
@@ -240,6 +242,7 @@ void main() {
         roomCode: room.roomCode,
         username: 'Bob',
         playerId: 'guest-1',
+        clientToken: 'guest-secret',
       );
       await Future<void>.delayed(const Duration(milliseconds: 80));
       // Reconnecting again with same matchId must NOT duplicate client match
@@ -249,6 +252,7 @@ void main() {
         roomCode: room.roomCode,
         username: 'Bob',
         playerId: 'guest-1',
+        clientToken: 'guest-secret',
       );
       await Future<void>.delayed(const Duration(milliseconds: 80));
 

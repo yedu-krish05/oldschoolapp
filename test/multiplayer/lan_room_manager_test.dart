@@ -292,7 +292,12 @@ void main() {
         hostPlayerId: 'p1',
         hostUsername: 'Alice',
       );
-      mgr.joinRoom(roomCode: room.roomCode, playerId: 'p2', username: 'Bob');
+      mgr.joinRoom(
+        roomCode: room.roomCode,
+        playerId: 'p2',
+        username: 'Bob',
+        clientToken: 'bob-secret',
+      );
 
       // Disconnect in waiting resets ready and preserves seat for reconnect
       mgr.setPlayerReady(roomId: room.roomId, playerId: 'p2', ready: true);
@@ -306,6 +311,7 @@ void main() {
         roomCode: room.roomCode,
         playerId: 'p2',
         username: 'Bob',
+        clientToken: 'bob-secret',
       );
       expect(recon.reconnected, isTrue);
       mgr.setPlayerReady(roomId: room.roomId, playerId: 'p1', ready: true);
@@ -338,7 +344,12 @@ void main() {
         hostPlayerId: 'host-1',
         hostUsername: 'Alice',
       );
-      mgr.joinRoom(roomCode: room.roomCode, playerId: 'guest-1', username: 'Bob');
+      mgr.joinRoom(
+        roomCode: room.roomCode,
+        playerId: 'guest-1',
+        username: 'Bob',
+        clientToken: 'guest-secret',
+      );
       mgr.setPlayerReady(roomId: room.roomId, playerId: 'host-1', ready: true);
       mgr.setPlayerReady(roomId: room.roomId, playerId: 'guest-1', ready: true);
       mgr.applyMove(roomId: room.roomId, playerId: 'host-1', move: {'cellIndex': 0});
@@ -360,6 +371,7 @@ void main() {
         roomCode: room.roomCode,
         playerId: 'guest-1',
         username: 'Bob',
+        clientToken: 'guest-secret',
       );
       expect(recon.reconnected, isTrue);
       expect(recon.player.seatIndex, 1);

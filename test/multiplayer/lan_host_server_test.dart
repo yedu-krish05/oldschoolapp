@@ -232,6 +232,7 @@ void main() {
         gameType: GameType.battleship,
         hostPlayerId: 'p1',
         hostUsername: 'Host',
+        hostClientToken: 'host-secret-p1',
         config: const {'boardSize': 8},
       );
 
@@ -244,6 +245,7 @@ void main() {
         'roomCode': room.roomCode,
         'playerId': 'p1',
         'username': 'Host',
+        'clientToken': 'host-secret-p1',
       });
       await hostWs.nextWhere((m) => m.type == LanMessageType.roomState);
 
@@ -337,6 +339,7 @@ void main() {
         'roomCode': room.roomCode,
         'playerId': 'guest-1',
         'username': 'Bob',
+        'clientToken': 'guest-secret-1',
       });
       await ws1.nextWhere((m) => m.type == LanMessageType.roomState);
       await ws1.close();
@@ -347,6 +350,7 @@ void main() {
         'roomCode': room.roomCode,
         'playerId': 'guest-1',
         'username': 'Bob',
+        'clientToken': 'guest-secret-1',
       });
       await ws2.nextWhere((m) => m.type == LanMessageType.roomState);
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');

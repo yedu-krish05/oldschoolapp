@@ -188,6 +188,7 @@ void main() {
         roomCode: room.roomCode,
         username: 'Bob',
         playerId: 'bob-fixed-id',
+        clientToken: 'bob-secret',
       );
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await client.roomStream.firstWhere((r) => r?.status == LanRoomStatus.playing);
@@ -219,6 +220,7 @@ void main() {
         roomCode: 'RECON1',
         playerId: 'bob-fixed-id',
         username: 'Bob',
+        clientToken: 'bob-secret',
       );
       server2.roomManager.markDisconnected(
         roomId: room2.roomId,

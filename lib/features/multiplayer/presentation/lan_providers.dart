@@ -14,7 +14,6 @@ import 'package:the_notebook_club/features/multiplayer/domain/lan_qr_payload.dar
 import 'package:the_notebook_club/features/multiplayer/domain/lan_room_models.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_repository.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
-import 'package:uuid/uuid.dart';
 
 class LanSessionState extends Equatable {
   const LanSessionState({
@@ -102,18 +101,19 @@ class LanSessionController extends StateNotifier<LanSessionState> {
     LocalProfileRepository? profileRepository,
     SharedPreferences? prefs,
     LanPlayerIdentityStore? identityStore,
+    LanHostIdentityStore? hostIdentityStore,
   })  : _hostServerFactory = hostServerFactory ?? (() => LanHostServer()),
         _clientFactory = clientFactory ?? (() => LanClient()),
         _profileRepository = profileRepository,
         _identityStore = identityStore ?? LanPlayerIdentityStore(prefs),
+        _hostIdentityStore = hostIdentityStore ?? LanHostIdentityStore(prefs),
         super(const LanSessionState());
-
-  static const _uuid = Uuid();
 
   final LanHostServerFactory _hostServerFactory;
   final LanClientFactory _clientFactory;
   final LocalProfileRepository? _profileRepository;
   final LanPlayerIdentityStore _identityStore;
+  final LanHostIdentityStore _hostIdentityStore;
   final Set<String> _recordedMatchKeys = {};
 
   Future<String> getOrCreatePlayerId() => _identityStore.getOrCreatePlayerId();
@@ -147,7 +147,8 @@ class LanSessionController extends StateNotifier<LanSessionState> {
 
     await _teardownAll();
 
-    final hostPlayerId = _uuid.v4();
+    final hostIdentity = await _hostIdentityStore.getOrCreateIdentity();
+    final hostPlayerId = hostIdentity.playerId;
     final server = _hostServerFactory();
     _server = server;
 
@@ -162,6 +163,7 @@ class LanSessionController extends StateNotifier<LanSessionState> {
       hostPlayerId: hostPlayerId,
       hostUsername: cleanName,
       hostAvatarId: avatarId,
+      hostClientToken: hostIdentity.clientSecret,
       maxPlayers: gameType == GameType.npat ? 4 : 2,
       config: config,
       autoStartWhenAllReady: false,
@@ -453,12 +455,19 @@ final lanPlayerIdentityProvider = Provider<LanPlayerIdentityStore>((ref) {
   return LanPlayerIdentityStore(prefs);
 });
 
+final lanHostIdentityProvider = Provider<LanHostIdentityStore>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return LanHostIdentityStore(prefs);
+});
+
 final lanSessionProvider =
     StateNotifierProvider<LanSessionController, LanSessionState>((ref) {
   final localProfileRepo = ref.watch(localProfileRepositoryProvider);
   final identityStore = ref.watch(lanPlayerIdentityProvider);
+  final hostIdentityStore = ref.watch(lanHostIdentityProvider);
   return LanSessionController(
     profileRepository: localProfileRepo,
     identityStore: identityStore,
+    hostIdentityStore: hostIdentityStore,
   );
 });
