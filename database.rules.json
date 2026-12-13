@@ -1,0 +1,49 @@
+{
+  "rules": {
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "matchmakingQueue": {
+      ".read": false,
+      ".write": false
+    },
+    "rooms": {
+      ".indexOn": ["meta/roomCode", "meta/status", "meta/expiresAt"],
+      "$roomId": {
+        ".read": "auth != null && (root.child('rooms').child($roomId).child('players').hasChild(auth.uid) || root.child('rooms').child($roomId).child('meta').child('visibility').val() === 'public')",
+        "meta": {
+          ".write": false
+        },
+        "gameState": {
+          ".write": false
+        },
+        "chat": {
+          ".write": false
+        },
+        "players": {
+          "$uid": {
+            "connected": {
+              ".write": "auth != null && auth.uid === $uid",
+              ".validate": "newData.isBoolean()"
+            },
+            "lastHeartbeat": {
+              ".write": "auth != null && auth.uid === $uid"
+            },
+            ".write": false
+          }
+        }
+      }
+    },
+    "roomSecrets": {
+      "$roomId": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": false
+        }
+      }
+    }
+  }
+}

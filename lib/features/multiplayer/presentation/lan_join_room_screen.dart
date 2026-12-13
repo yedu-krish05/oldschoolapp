@@ -1,0 +1,324 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:the_notebook_club/core/theme/notebook_colors.dart';
+import 'package:the_notebook_club/core/theme/notebook_theme.dart';
+import 'package:the_notebook_club/core/widgets/notebook_widgets.dart';
+import 'package:the_notebook_club/features/multiplayer/data/lan_client.dart';
+import 'package:the_notebook_club/features/multiplayer/data/lan_host_server.dart';
+import 'package:the_notebook_club/features/multiplayer/domain/lan_qr_payload.dart';
+import 'package:the_notebook_club/features/multiplayer/presentation/lan_providers.dart';
+import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
+
+class LanJoinRoomScreen extends ConsumerStatefulWidget {
+  const LanJoinRoomScreen({super.key});
+
+  @override
+  ConsumerState<LanJoinRoomScreen> createState() => LanJoinRoomScreenState();
+}
+
+class LanJoinRoomScreenState extends ConsumerState<LanJoinRoomScreen> {
+  late final TextEditingController _hostCtrl;
+  late final TextEditingController _portCtrl;
+  late final TextEditingController _codeCtrl;
+  late final TextEditingController _nameCtrl;
+
+  bool _joining = false;
+  bool _scanningQr = false;
+  String? _error;
+  String? _scannedHint;
+
+  @override
+  void initState() {
+    super.initState();
+    _hostCtrl = TextEditingController();
+    _portCtrl = TextEditingController(text: '${LanHostServer.defaultPort}');
+    _codeCtrl = TextEditingController();
+    final profileName = ref.read(currentProfileProvider).valueOrNull?.username;
+    _nameCtrl = TextEditingController(
+      text: (profileName != null && profileName.trim().isNotEmpty)
+          ? profileName
+          : 'Player',
+    );
+  }
+
+  @override
+  void dispose() {
+    _hostCtrl.dispose();
+    _portCtrl.dispose();
+    _codeCtrl.dispose();
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  /// Validates [raw] QR payload before populating fields or connecting.
+  /// Returns `true` if the payload was valid.
+  bool handleScannedQrRaw(String raw, {bool autoJoin = true}) {
+    final parsed = LanQrPayload.tryParse(raw);
+    if (parsed == null) {
+      String message = 'Invalid QR code. Scan a Notebook Club LAN room QR.';
+      try {
+        LanQrPayload.parse(raw);
+      } on LanQrValidationException catch (e) {
+        message = e.message;
+      }
+      setState(() {
+        _error = message;
+        _scannedHint = null;
+        _scanningQr = false;
+      });
+      return false;
+    }
+
+    setState(() {
+      _hostCtrl.text = parsed.host;
+      _portCtrl.text = '${parsed.port}';
+      _codeCtrl.text = parsed.roomCode;
+      _scanningQr = false;
+      _error = null;
+      _scannedHint =
+          'Scanned ${parsed.gameType.title} (${parsed.roomCode}) at ${parsed.host}:${parsed.port}';
+    });
+
+    if (autoJoin && _nameCtrl.text.trim().length >= 2) {
+      _join();
+    }
+    return true;
+  }
+
+  Future<void> _join() async {
+    final host = _hostCtrl.text.trim();
+    final port = int.tryParse(_portCtrl.text.trim()) ?? -1;
+    final code = _codeCtrl.text.trim().toUpperCase();
+    final name = _nameCtrl.text.trim();
+
+    if (!LanQrPayload.isValidHost(host)) {
+      setState(() => _error = 'Enter a valid host IP address (e.g. 192.168.1.10).');
+      return;
+    }
+    if (!LanQrPayload.isValidPort(port)) {
+      setState(() => _error = 'Enter a valid port (1–65535).');
+      return;
+    }
+    if (!LanQrPayload.isValidRoomCode(code)) {
+      setState(() => _error = 'Enter a valid 4–8 character room code.');
+      return;
+    }
+    if (name.length < 2 || name.length > 24) {
+      setState(() => _error = 'Player name must be 2–24 characters.');
+      return;
+    }
+
+    setState(() {
+      _joining = true;
+      _error = null;
+    });
+
+    try {
+      final avatarId =
+          ref.read(currentProfileProvider).valueOrNull?.avatarId ?? 'pen';
+      await ref.read(lanSessionProvider.notifier).joinRoom(
+            host: host,
+            port: port,
+            roomCode: code,
+            username: name,
+            avatarId: avatarId,
+          );
+      if (mounted) {
+        context.go('/lan/room');
+      }
+    } on LanClientException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _joining = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.notebookColors;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Join Local Wi-Fi Room')),
+      body: RuledPaperBackground(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.all(18),
+              children: [
+                if (_scanningQr)
+                  SketchCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Scan Host QR Code',
+                                style: NotebookTheme.handwritten(
+                                  fontSize: 24,
+                                  color: colors.ink,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Close Scanner',
+                              onPressed: () =>
+                                  setState(() => _scanningQr = false),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 240,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: MobileScanner(
+                              onDetect: (capture) {
+                                final raw = capture.barcodes.firstOrNull?.rawValue;
+                                if (raw != null && raw.isNotEmpty) {
+                                  handleScannedQrRaw(raw);
+                                }
+                              },
+                              errorBuilder: (context, error, _) {
+                                return Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      'Camera unavailable ($error). Enter IP, port, and room code manually below.',
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  InkButton(
+                    label: 'Scan QR Code',
+                    icon: Icons.qr_code_scanner_rounded,
+                    outlined: true,
+                    color: colors.accentBlue,
+                    expanded: true,
+                    onPressed: () => setState(() {
+                      _error = null;
+                      _scanningQr = true;
+                    }),
+                  ),
+                const SizedBox(height: 16),
+                SketchCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Connection Details',
+                        style: NotebookTheme.handwritten(
+                          fontSize: 26,
+                          color: colors.ink,
+                        ),
+                      ),
+                      if (_scannedHint != null) ...[
+                        const SizedBox(height: 8),
+                        NotebookBadge(
+                          label: _scannedHint!,
+                          icon: Icons.check_circle_outline_rounded,
+                          color: colors.accentGreen,
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _nameCtrl,
+                        maxLength: 24,
+                        decoration: const InputDecoration(
+                          labelText: 'Your Player Name',
+                          hintText: 'e.g. Sam',
+                          prefixIcon: Icon(Icons.person_outline_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: TextField(
+                              controller: _hostCtrl,
+                              keyboardType: TextInputType.url,
+                              decoration: const InputDecoration(
+                                labelText: 'Host IP Address',
+                                hintText: '192.168.43.1',
+                                prefixIcon: Icon(Icons.wifi_rounded),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: _portCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Port',
+                                hintText: '4567',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _codeCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        maxLength: 8,
+                        decoration: const InputDecoration(
+                          labelText: 'Room Code',
+                          hintText: 'e.g. X7K9P2',
+                          prefixIcon: Icon(Icons.key_rounded),
+                        ),
+                        onSubmitted: (_) => _join(),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _error!,
+                          style: TextStyle(
+                            color: colors.accentCoral,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      InkButton(
+                        label: 'Join Room',
+                        icon: Icons.meeting_room_rounded,
+                        color: colors.accentGreen,
+                        loading: _joining,
+                        expanded: true,
+                        onPressed: _join,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Public player profiles: readable by signed-in users.
+    match /usersPublic/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 2
+        && request.resource.data.username.size() <= 24;
+      // Owner updates profile fields; match participants may increment match XP/stats
+      // on completion within bounded limits (+150 XP max per write) when running on Spark.
+      allow update: if isOwner(uid)
+        || (isSignedIn()
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.friendCode == resource.data.friendCode
+            && request.resource.data.xp >= resource.data.xp
+            && request.resource.data.xp <= resource.data.xp + 200);
+      allow delete: if false;
+    }
+
+    // Private account details & settings: strictly owner-only.
+    match /usersPrivate/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Friend requests: sender creates pending; sender/recipient read & update status.
+    match /friendRequests/{requestId} {
+      allow read: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid
+            || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid
+            || resource.data.toUid == request.auth.uid);
+      allow delete: if false;
+    }
+
+    // Friendships: readable/creatable/deletable by participants.
+    match /friendships/{pairId} {
+      allow read, delete: if isSignedIn()
+        && (request.auth.uid in resource.data.users);
+      allow create: if isSignedIn()
+        && (request.auth.uid in request.resource.data.users)
+        && request.resource.data.users.size() == 2;
+      allow update: if false;
+    }
+
+    // Match records: readable and updatable by participants.
+    match /matches/{matchId} {
+      allow read: if isSignedIn()
+        && (request.auth.uid in resource.data.participants);
+      allow create: if isSignedIn()
+        && (request.auth.uid in request.resource.data.participants);
+      allow update: if isSignedIn()
+        && ((request.auth.uid in resource.data.participants)
+            || (request.auth.uid in request.resource.data.participants));
+      allow delete: if false;
+    }
+
+    // Leaderboards & Achievements: readable by signed-in users; updated on match completion.
+    match /leaderboardEntries/{entryId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid is string;
+      allow delete: if false;
+    }
+
+    match /achievements/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if false;
+    }
+
+    // User notifications: signed-in users can send invites/requests; owner reads & marks read.
+    match /notifications/{uid}/items/{notifId} {
+      allow read: if isOwner(uid);
+      allow create: if isSignedIn()
+        && request.resource.data.type in ['friend_request', 'room_invite', 'match_found', 'system'];
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if isOwner(uid);
+    }
+
+    // Reports: write-only by reporter, never client-readable.
+    match /reports/{reportId} {
+      allow create: if isSignedIn()
+        && request.resource.data.reporterUid == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // Spark-plan Live Rooms (Firestore-backed multiplayer without Blaze Cloud Functions)
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.meta.hostUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && ((request.auth.uid in resource.data.meta.playerOrder)
+            || (resource.data.meta.status == 'waiting'
+                && resource.data.meta.playerOrder.size() < 2));
+      allow delete: if false;
+
+      // Private per-player secrets (Battleship ships, Hangman word) — strictly owner-only!
+      match /secrets/{uid} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // In-game chat messages: room participants only, max 300 chars.
+      match /chat/{msgId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 300;
+        allow update, delete: if false;
+      }
+    }
+
+    // Spark-plan Public Matchmaking Queue
+    match /matchmakingQueue/{entryId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "thenotebookclub-functions",
+  "description": "Authoritative multiplayer Cloud Functions for The Notebook Club",
+  "scripts": {
+    "build": "tsc",
+    "serve": "npm run build && firebase emulators:start --only functions,firestore,database,auth,storage",
+    "test": "npm run build && node --test test/*.test.js"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "lib/index.js",
+  "dependencies": {
+    "firebase-admin": "^13.2.0",
+    "firebase-functions": "^6.3.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  },
+  "private": true
+}

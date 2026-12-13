@@ -1,0 +1,46 @@
+name: the_notebook_club
+description: "The Notebook Club — Cross-platform nostalgic pen-and-paper multiplayer games."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.8.1
+  google_fonts: ^6.2.1
+  firebase_core: ^3.13.0
+  firebase_auth: ^5.5.2
+  cloud_firestore: ^5.6.6
+  firebase_database: ^11.3.5
+  cloud_functions: ^5.3.4
+  firebase_storage: ^12.4.5
+  firebase_app_check: ^0.3.2+5
+  google_sign_in: ^6.3.0
+  shared_preferences: ^2.5.3
+  audioplayers: ^6.4.0
+  image_picker: ^1.1.2
+  intl: ^0.20.2
+  uuid: ^4.5.1
+  equatable: ^2.0.7
+  crypto: ^3.0.6
+  sqflite: ^2.4.2
+  path: ^1.9.1
+  web_socket_channel: ^3.0.3
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^6.0.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  mocktail: ^1.0.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sounds/
