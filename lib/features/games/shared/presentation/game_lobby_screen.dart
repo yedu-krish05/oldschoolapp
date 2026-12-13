@@ -8,6 +8,7 @@ import 'package:the_notebook_club/core/widgets/notebook_widgets.dart';
 import 'package:the_notebook_club/features/auth/presentation/auth_controller.dart';
 import 'package:the_notebook_club/features/games/hangman/domain/hangman_engine.dart';
 import 'package:the_notebook_club/features/games/shared/domain/game_types.dart';
+import 'package:the_notebook_club/features/multiplayer/data/multiplayer_repository.dart';
 import 'package:the_notebook_club/features/multiplayer/presentation/lan_providers.dart';
 
 /// Shared Lobby screen for any of the 6 games: pick local modes, configure
@@ -39,7 +40,9 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
     final entry = GameCatalog.byType(widget.gameType);
     final fb = ref.watch(firebaseStatusProvider);
     final user = ref.watch(authStateProvider).valueOrNull;
-    final onlineReady = fb.initialized && user != null;
+    final onlineMultiplayerRepo = ref.watch(multiplayerRepositoryProvider);
+    final onlineReady =
+        fb.initialized && user != null && onlineMultiplayerRepo != null;
     final isWeb = ref.watch(isWebPlatformProvider);
 
     return Scaffold(
@@ -202,12 +205,16 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          fb.initialized
-                              ? 'Sign in to play online with friends or public matchmaking.'
-                              : 'Configure Firebase or run the Firebase Emulator Suite to enable online rooms.',
+                          fb.initialized && onlineMultiplayerRepo == null
+                              ? 'Internet multiplayer is disabled in this Spark / offline-first build. Play Solo vs AI, Pass & Play, or Local Wi-Fi (LAN).'
+                              : fb.initialized
+                                  ? 'Sign in to play online with friends or public matchmaking.'
+                                  : 'Offline-first mode active. Play Solo vs AI, Pass & Play, or Local Wi-Fi (LAN) without Firebase.',
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
-                        if (fb.initialized) ...[
+                        if (fb.initialized &&
+                            user == null &&
+                            onlineMultiplayerRepo != null) ...[
                           const SizedBox(height: 10),
                           InkButton(
                             label: 'Sign In',

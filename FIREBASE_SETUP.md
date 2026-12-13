@@ -1,131 +1,96 @@
 # FIREBASE_SETUP.md — The Notebook Club
 
-Complete step-by-step guide to connect **The Notebook Club** to a real Firebase project and run local Emulator Suite integration tests.
+Guide to optionally enabling **Firebase Authentication** and **Spark-plan Cloud Firestore backup/synchronization** in **The Notebook Club**.
+
+> **Default Behavior**: Firebase is **disabled by default** (`ENABLE_FIREBASE=false`). All six games, local profiles (`SqfliteProfileStore` on Android, `PrefsProfileStore` on Web), match history, and Android LAN multiplayer run completely offline without Firebase.
 
 ---
 
-## 1. Firebase Project Creation
-1. Open the [Firebase Console](https://console.firebase.google.com/) and click **Add project**.
-2. Name the project (e.g., `the-notebook-club`) and complete project creation.
-3. For **Cloud Functions** deployment to production, upgrade the project to the **Blaze (Pay-as-you-go)** billing plan (the Firebase free tier covers low/development usage).
+## 1. Firebase Spark Plan Scope
+
+The Phase 16 Firebase architecture is built strictly for the **Firebase Spark (no-cost) plan**:
+- **Used**:
+  - **Firebase Authentication** (Email/Password, Anonymous Guest + Email account linking, and optional Google Sign-In)
+  - **Cloud Firestore** (`users/{uid}` and owner-only subcollections `profiles`, `matches`, `statistics`, `achievements`)
+- **Excluded (not required / not enabled on Spark)**:
+  - **No Blaze plan** and no billing account required
+  - **No Cloud Functions** deployment (`USE_CLOUD_FUNCTIONS` defaults to `false` outside emulator mode)
+  - **No Phone/SMS Authentication**
+  - **No Firebase Storage** avatar photo uploads (sketch avatar presets are used instead)
+  - **No Realtime Database / internet multiplayer** (multiplayer remains Pass-and-Play and Android LAN WebSockets)
+
+Spark daily quotas apply to Firestore (50,000 reads/day, 20,000 writes/day, 20,000 deletes/day, 1 GiB storage) and Auth emails (150 password reset emails/day). If initialization fails or Firestore is unavailable offline, the app remains playable locally and retries sync later.
 
 ---
 
-## 2. Enable Required Firebase Services
-In the Firebase Console for your project, enable:
-1. **Authentication** → *Sign-in method*:
+## 2. Enable Required Firebase Services (Firebase Console)
+
+1. Open your project in the [Firebase Console](https://console.firebase.google.com/) (stay on the **Spark** plan).
+2. **Authentication** → *Sign-in method*:
    - **Email/Password** (Enable)
-   - **Google** (Enable, set support email)
-   - **Anonymous** (Enable for Guest Mode)
-2. **Cloud Firestore**: Create database in **Production mode**, choose your nearest region (e.g., `us-central`).
-3. **Realtime Database**: Create RTDB instance in **Locked mode** (our `database.rules.json` replaces the rules on deploy).
-4. **Firebase Storage**: Enable default Storage bucket.
-5. **Cloud Functions**: Ensure Cloud Functions & Cloud Build APIs are enabled.
-6. **App Check** *(recommended for production)*:
-   - Register your **Android** app with **Play Integrity** (use Debug provider during local dev).
-   - Register your **Web** app with **reCAPTCHA v3** or **reCAPTCHA Enterprise** and note the site key.
+   - **Anonymous** (Optional — enable if using Firebase guest sessions before email upgrade)
+   - **Google** (Optional — set support email; requires SHA-1/SHA-256 for Android and Web OAuth client ID for Web)
+3. **Cloud Firestore**: Create database in **Production mode** in your chosen region.
+4. **App Check** *(optional for production)*:
+   - Register Android with **Play Integrity** (Debug provider in debug builds).
+   - Register Web with **reCAPTCHA v3** and pass `--dart-define=APP_CHECK_WEB_KEY=<SITE_KEY>` when building.
 
 ---
 
-## 3. Android & Web App Registration (via FlutterFire CLI)
+## 3. Platform Registration (Android & Web)
 
-### Install CLIs
-```bash
-npm install -g firebase-tools
-dart pub global activate flutterfire_cli
-```
-
-### Authenticate & Configure Flutter
+If re-configuring Firebase for your own project with FlutterFire CLI:
 ```bash
 firebase login
+dart pub global activate flutterfire_cli
 flutterfire configure --platforms=android,web --project=<YOUR_FIREBASE_PROJECT_ID>
 ```
-`flutterfire configure` automatically:
-- Registers Android (`com.thenotebookclub.the_notebook_club`) and Web apps in your Firebase project.
-- Downloads `android/app/google-services.json`.
-- Generates `lib/firebase_options.dart` with your real platform `FirebaseOptions`.
-
-### Additional Android & Web Steps
-- **Android Google Sign-In**: Add your debug/release `SHA-1` and `SHA-256` fingerprints in Firebase Console → *Project Settings → Your Android App*.
-  ```bash
-  cd android && ./gradlew signingReport
-  ```
-- **Android Gradle Plugin**: After `google-services.json` is generated, ensure `com.google.gms.google-services` is added in `android/settings.gradle.kts` (`plugins { id("com.google.gms.google-services") version "4.4.2" apply false }`) and `android/app/build.gradle.kts` (`plugins { id("com.google.gms.google-services") }`).
-- **Web Google Sign-In**: Add your Web OAuth Client ID meta tag inside `web/index.html` `<head>`:
+- **Android**: Keep `android/app/google-services.json` private (already gitignored). Add SHA-1/SHA-256 fingerprints if using Google Sign-In.
+- **Web Google Sign-In** *(if enabled)*: Add your Web OAuth Client ID meta tag inside `web/index.html` `<head>`:
   ```html
   <meta name="google-signin-client_id" content="<YOUR_WEB_CLIENT_ID>.apps.googleusercontent.com">
   ```
 
 ---
 
-## 4. Configuration Commands
-Link the Firebase CLI to your project (updates `.firebaserc`):
+## 4. Firestore Security Rules
+
+`firestore.rules` enforces strict owner-only access under `users/{uid}` (`request.auth != null && request.auth.uid == uid`), validates ownership and field types, makes completed match and achievement records immutable (`allow update, delete: if false`), blocks privileged fields, and explicitly denies legacy online-multiplayer collections (`rooms`, `matchmakingQueue`, `friendRequests`, `friendships`, `notifications`, `reports`, `leaderboardEntries`, `usersPublic`, `usersPrivate`, plus top-level `matches` and `achievements` — the owner-scoped `users/{uid}/matches` and `users/{uid}/achievements` subcollections remain allowed).
+
+Deploy rules explicitly only when ready:
 ```bash
-firebase use --add <YOUR_FIREBASE_PROJECT_ID>
+firebase deploy --only firestore:rules
 ```
 
 ---
 
-## 5. Database Rules, Indexes & Storage Deployment
-Deploy Firestore rules, Firestore composite indexes, Realtime Database rules, and Storage rules:
-```bash
-firebase deploy --only firestore:rules,firestore:indexes,database,storage
-```
+## 5. Opt-In Build & Run Flags
 
----
+Firebase stays disabled unless `ENABLE_FIREBASE=true` is passed at compile time:
 
-## 6. Cloud Functions Deployment
-Build and deploy all TypeScript Cloud Functions (`functions/src/index.ts`):
-```bash
-cd functions
-npm install
-npm test
-cd ..
-firebase deploy --only functions
-```
-> If deploying functions to a region other than `us-central1`, pass `--dart-define=FIREBASE_FUNCTIONS_REGION=<region>` when building Flutter.
-
----
-
-## 7. Local Testing (Firebase Emulator Suite)
-Run everything locally against real Firebase Auth, Firestore, RTDB, Functions, and Storage emulators without touching production data:
-
-1. Build Cloud Functions:
-   ```bash
-   cd functions && npm install && npm run build && cd ..
-   ```
-2. Start the Emulators:
-   ```bash
-   firebase emulators:start
-   ```
-3. Run Emulator Integration Tests:
-   ```bash
-   cd functions
-   firebase emulators:exec --only auth,firestore,database,functions "node --test test/*.test.js"
-   ```
-4. Launch the Flutter App against the Emulators:
-   - **Web (Chrome)**:
-     ```bash
-     flutter run -d chrome --dart-define=USE_FIREBASE_EMULATOR=true
-     ```
-   - **Android Emulator**:
-     ```bash
-     flutter run -d android --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=FIREBASE_EMULATOR_HOST=10.0.2.2
-     ```
-
----
-
-## 8. Production Configuration & Builds
-- **Web Release**:
+- **Default Offline-First Build (Firebase disabled)**:
   ```bash
-  flutter build web --release --dart-define=APP_CHECK_WEB_KEY=<YOUR_RECAPTCHA_V3_SITE_KEY>
-  firebase deploy --only hosting
+  flutter run
+  flutter run -d chrome
   ```
-- **Android Release**:
+- **Firebase Auth + Spark Firestore Sync Enabled**:
   ```bash
-  flutter build appbundle --release
+  flutter run --dart-define=ENABLE_FIREBASE=true
+  flutter run -d chrome --dart-define=ENABLE_FIREBASE=true
   ```
-- **Security Checklist Before Launch**:
-  1. Never commit service account JSON keys or private admin credentials in the repository.
-  2. Enforce App Check on Firestore, RTDB, Storage, and Cloud Functions in Firebase Console once verified in debug/staging.
-  3. Confirm `firestore.rules` and `database.rules.json` are deployed (`firebase deploy --only firestore:rules,database`).
+- **Local Firebase Emulator Suite** *(only if testing locally with emulators installed)*:
+  ```bash
+  flutter run --dart-define=ENABLE_FIREBASE=true --dart-define=USE_FIREBASE_EMULATOR=true
+  # On Android emulator:
+  flutter run -d android --dart-define=ENABLE_FIREBASE=true --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=FIREBASE_EMULATOR_HOST=10.0.2.2
+  ```
+  Note: emulator bootstrap also points Realtime Database, Cloud Functions, and Storage at their local emulators, and `USE_CLOUD_FUNCTIONS` defaults to `true` in emulator mode, so legacy online-multiplayer code paths may activate against the emulators. Spark live builds keep those paths off.
+
+---
+
+## 6. Offline-First Sync Behavior & Limitations
+
+- Local SQLite (`sync_queue` table in DB v2 on Android) and `SharedPreferences` (`nb_sync_queue_v1` on Web) queue profile edits, completed matches, and achievement unlocks when offline or deferred, syncing automatically upon sign-in, session restoration, local mutations, app resume, or tapping **Sync Now** in Settings/Profile.
+- **Limitations**:
+  - Without trusted Cloud Functions, client-computed stats and XP under `users/{uid}` are personal backups only and should not be treated as anti-cheat global leaderboards.
+  - Daily challenge reward claims (`Cloud Functions`) and custom photo uploads (`Firebase Storage`) are stubbed out in this architecture: `ProfileRepository.claimDailyChallenge` and `ProfileRepository.uploadAvatarBytes` throw `UnsupportedError`, and `supportsDailyChallengeClaim` is `false`, so the dashboard hides the claim button (showing the XP badge) instead of surfacing that error.

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:the_notebook_club/core/routing/app_router.dart';
 import 'package:the_notebook_club/core/theme/notebook_colors.dart';
 import 'package:the_notebook_club/core/theme/notebook_theme.dart';
 import 'package:the_notebook_club/core/widgets/notebook_widgets.dart';
@@ -12,6 +12,7 @@ import 'package:the_notebook_club/features/games/shared/domain/game_types.dart';
 import 'package:the_notebook_club/features/profile/data/profile_repository.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
+import 'package:the_notebook_club/features/profile/presentation/sync_status_card.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -22,6 +23,7 @@ class ProfileScreen extends ConsumerWidget {
     final user = ref.watch(authStateProvider).valueOrNull;
     final cloudRepo = ref.watch(profileRepositoryProvider);
     final useCloud = user != null && cloudRepo != null;
+    final bootstrap = ref.watch(profileBootstrapProvider);
     final profileAsync = ref.watch(currentProfileProvider);
     final allLocalProfiles =
         ref.watch(allLocalProfilesProvider).valueOrNull ?? const [];
@@ -68,6 +70,24 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 data: (profile) {
                   if (profile == null) {
+                    if (useCloud) {
+                      return EmptyNotebookState(
+                        icon: Icons.cloud_off_rounded,
+                        title: bootstrap.isInitializing
+                            ? 'Setting Up Cloud Profile...'
+                            : 'Cloud Profile Setup Pending',
+                        subtitle: bootstrap.message ??
+                            'Your account is signed in, but your cloud profile has not finished syncing yet.',
+                        action: InkButton(
+                          label: 'Retry Setup',
+                          icon: Icons.refresh_rounded,
+                          loading: bootstrap.isInitializing,
+                          onPressed: () => ref
+                              .read(profileBootstrapProvider.notifier)
+                              .retry(),
+                        ),
+                      );
+                    }
                     return EmptyNotebookState(
                       icon: Icons.person_outline_rounded,
                       title: 'No Profile Selected',
@@ -91,6 +111,10 @@ class ProfileScreen extends ConsumerWidget {
                           useCloud: useCloud,
                         ),
                       ),
+                      if (ref.watch(firebaseStatusProvider).initialized) ...[
+                        const SizedBox(height: 12),
+                        const CloudSyncStatusCard(),
+                      ],
                       if (!useCloud) ...[
                         const SizedBox(height: 14),
                         SketchCard(
@@ -395,7 +419,6 @@ class _EditProfileDialog extends ConsumerStatefulWidget {
 class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
   late final TextEditingController _nameCtrl;
   late String _selectedAvatar;
-  bool _uploading = false;
 
   @override
   void initState() {
@@ -454,51 +477,6 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
                 );
               }).toList(),
             ),
-            if (widget.useCloud) ...[
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: _uploading
-                    ? null
-                    : () async {
-                        final picker = ImagePicker();
-                        final picked = await picker.pickImage(
-                          source: ImageSource.gallery,
-                          maxWidth: 512,
-                          imageQuality: 80,
-                        );
-                        if (picked == null) return;
-                        setState(() => _uploading = true);
-                        try {
-                          final bytes = await picked.readAsBytes();
-                          await ref
-                              .read(profileRepositoryProvider)
-                              ?.uploadAvatarBytes(widget.profile.uid, bytes);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('Profile photo uploaded!')),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Upload failed: $e')),
-                            );
-                          }
-                        } finally {
-                          if (mounted) setState(() => _uploading = false);
-                        }
-                      },
-                icon: _uploading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.upload_rounded),
-                label: const Text('Upload Custom Avatar'),
-              ),
-            ],
           ],
         ),
       ),
@@ -510,19 +488,11 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
         FilledButton(
           onPressed: () async {
             try {
-              if (widget.useCloud) {
-                await ref.read(profileRepositoryProvider)?.updateProfile(
-                      uid: widget.profile.uid,
-                      username: _nameCtrl.text,
-                      avatarId: _selectedAvatar,
-                    );
-              } else {
-                await ref.read(localProfileRepositoryProvider).updateProfile(
-                      uid: widget.profile.uid,
-                      username: _nameCtrl.text,
-                      avatarId: _selectedAvatar,
-                    );
-              }
+              await ref.read(localProfileRepositoryProvider).updateProfile(
+                    uid: widget.profile.uid,
+                    username: _nameCtrl.text,
+                    avatarId: _selectedAvatar,
+                  );
               if (context.mounted) Navigator.pop(context);
             } catch (e) {
               if (context.mounted) {

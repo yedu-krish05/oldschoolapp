@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
+import 'package:the_notebook_club/features/profile/domain/sync_models.dart';
 
 class LocalStorageException implements Exception {
   const LocalStorageException(this.message, [this.cause]);
@@ -25,10 +26,28 @@ abstract class LocalProfileStore {
   Future<void> insertMatch(String profileId, MatchSummary match);
 
   Future<Set<String>> getUnlockedAchievements(String uid);
-  Future<void> unlockAchievement(String uid, String achievementId);
+  Future<Map<String, DateTime>> getAchievementTimestamps(String uid);
+  Future<void> unlockAchievement(
+    String uid,
+    String achievementId, {
+    DateTime? unlockedAt,
+  });
 
   Future<String?> getPref(String key);
   Future<void> setPref(String key, String? value);
+
+  Future<List<SyncQueueItem>> getPendingSyncItems({
+    String? profileId,
+    int limit = 100,
+  });
+  Future<void> enqueueSyncItem(SyncQueueItem item);
+  Future<void> markSyncItemFailed(
+    String opId, {
+    required int retryCount,
+    int? nextRetryAtMs,
+    String? error,
+  });
+  Future<void> removeSyncItem(String opId);
 }
 
 /// SharedPreferences / in-memory store used on Web (where sqflite is unavailable)
@@ -42,7 +61,9 @@ class PrefsProfileStore implements LocalProfileStore {
   static const _kProfiles = 'nb_local_profiles_v1';
   static const _kMatchesPrefix = 'nb_local_matches_v1_';
   static const _kAchPrefix = 'nb_local_ach_v1_';
+  static const _kAchTsPrefix = 'nb_local_ach_ts_v1_';
   static const _kPrefPrefix = 'nb_local_pref_v1_';
+  static const _kSyncQueue = 'nb_sync_queue_v1';
 
   String? _readRaw(String key) =>
       _prefs != null ? _prefs.getString(key) : _memory[key];
@@ -148,10 +169,43 @@ class PrefsProfileStore implements LocalProfileStore {
   }
 
   @override
-  Future<void> unlockAchievement(String uid, String achievementId) async {
+  Future<Map<String, DateTime>> getAchievementTimestamps(String uid) async {
+    final ids = await getUnlockedAchievements(uid);
+    final rawTs = _readRaw('$_kAchTsPrefix$uid');
+    final decoded = rawTs != null && rawTs.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(rawTs) as Map)
+        : const <String, dynamic>{};
+    final result = <String, DateTime>{};
+    for (final id in ids) {
+      final ms = (decoded[id] as num?)?.toInt();
+      if (ms != null && ms > 0) {
+        result[id] = DateTime.fromMillisecondsSinceEpoch(ms);
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<void> unlockAchievement(
+    String uid,
+    String achievementId, {
+    DateTime? unlockedAt,
+  }) async {
     final set = Set<String>.from(await getUnlockedAchievements(uid));
-    if (set.add(achievementId)) {
+    final added = set.add(achievementId);
+    if (added) {
       await _writeRaw('$_kAchPrefix$uid', jsonEncode(set.toList()));
+    }
+    final tsMap = await getAchievementTimestamps(uid);
+    if (!tsMap.containsKey(achievementId) ||
+        (unlockedAt != null && unlockedAt.isBefore(tsMap[achievementId]!))) {
+      tsMap[achievementId] = unlockedAt ?? DateTime.now();
+      await _writeRaw(
+        '$_kAchTsPrefix$uid',
+        jsonEncode(
+          tsMap.map((k, v) => MapEntry(k, v.millisecondsSinceEpoch)),
+        ),
+      );
     }
   }
 
@@ -161,6 +215,69 @@ class PrefsProfileStore implements LocalProfileStore {
   @override
   Future<void> setPref(String key, String? value) =>
       _writeRaw('$_kPrefPrefix$key', value);
+
+  List<SyncQueueItem> _readSyncQueue() {
+    final raw = _readRaw(_kSyncQueue);
+    if (raw == null || raw.isEmpty) return [];
+    final decoded = jsonDecode(raw) as List<dynamic>;
+    return decoded
+        .whereType<Map>()
+        .map((m) => SyncQueueItem.fromMap(Map<String, dynamic>.from(m)))
+        .toList();
+  }
+
+  Future<void> _writeSyncQueue(List<SyncQueueItem> items) =>
+      _writeRaw(_kSyncQueue, jsonEncode(items.map((e) => e.toMap()).toList()));
+
+  @override
+  Future<List<SyncQueueItem>> getPendingSyncItems({
+    String? profileId,
+    int limit = 100,
+  }) async {
+    final all = _readSyncQueue();
+    final filtered = profileId == null
+        ? all
+        : all.where((item) => item.profileId == profileId).toList();
+    filtered.sort((a, b) => a.createdAtMs.compareTo(b.createdAtMs));
+    return filtered.take(limit).toList();
+  }
+
+  @override
+  Future<void> enqueueSyncItem(SyncQueueItem item) async {
+    final items = _readSyncQueue();
+    final idx = items.indexWhere((existing) => existing.opId == item.opId);
+    if (idx >= 0) {
+      items[idx] = item;
+    } else {
+      items.add(item);
+    }
+    await _writeSyncQueue(items);
+  }
+
+  @override
+  Future<void> markSyncItemFailed(
+    String opId, {
+    required int retryCount,
+    int? nextRetryAtMs,
+    String? error,
+  }) async {
+    final items = _readSyncQueue();
+    final idx = items.indexWhere((existing) => existing.opId == opId);
+    if (idx < 0) return;
+    items[idx] = items[idx].copyWith(
+      retryCount: retryCount,
+      nextRetryAtMs: nextRetryAtMs,
+      lastError: error,
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    await _writeSyncQueue(items);
+  }
+
+  @override
+  Future<void> removeSyncItem(String opId) async {
+    final items = _readSyncQueue()..removeWhere((e) => e.opId == opId);
+    await _writeSyncQueue(items);
+  }
 }
 
 /// Delegates to [primary] (SQLite) and falls back to [fallback] when the
@@ -208,6 +325,10 @@ class ResilientProfileStore implements LocalProfileStore {
       _run((s) => s.getUnlockedAchievements(uid));
 
   @override
+  Future<Map<String, DateTime>> getAchievementTimestamps(String uid) =>
+      _run((s) => s.getAchievementTimestamps(uid));
+
+  @override
   Future<void> insertMatch(String profileId, MatchSummary match) =>
       _run((s) => s.insertMatch(profileId, match));
 
@@ -219,10 +340,42 @@ class ResilientProfileStore implements LocalProfileStore {
       _run((s) => s.setPref(key, value));
 
   @override
-  Future<void> unlockAchievement(String uid, String achievementId) =>
-      _run((s) => s.unlockAchievement(uid, achievementId));
+  Future<void> unlockAchievement(
+    String uid,
+    String achievementId, {
+    DateTime? unlockedAt,
+  }) =>
+      _run((s) => s.unlockAchievement(uid, achievementId, unlockedAt: unlockedAt));
 
   @override
   Future<void> upsertProfile(PlayerProfile profile) =>
       _run((s) => s.upsertProfile(profile));
+
+  @override
+  Future<List<SyncQueueItem>> getPendingSyncItems({
+    String? profileId,
+    int limit = 100,
+  }) =>
+      _run((s) => s.getPendingSyncItems(profileId: profileId, limit: limit));
+
+  @override
+  Future<void> enqueueSyncItem(SyncQueueItem item) =>
+      _run((s) => s.enqueueSyncItem(item));
+
+  @override
+  Future<void> markSyncItemFailed(
+    String opId, {
+    required int retryCount,
+    int? nextRetryAtMs,
+    String? error,
+  }) =>
+      _run((s) => s.markSyncItemFailed(
+            opId,
+            retryCount: retryCount,
+            nextRetryAtMs: nextRetryAtMs,
+            error: error,
+          ));
+
+  @override
+  Future<void> removeSyncItem(String opId) => _run((s) => s.removeSyncItem(opId));
 }

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_store_contract.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
+import 'package:the_notebook_club/features/profile/domain/sync_models.dart';
 
 /// Real SQLite persistence powered by `sqflite` (Android / iOS / desktop).
 class SqfliteProfileStore implements LocalProfileStore {
@@ -26,7 +27,7 @@ class SqfliteProfileStore implements LocalProfileStore {
       _db = await factory.openDatabase(
         dbPath,
         options: OpenDatabaseOptions(
-          version: 1,
+          version: 2,
           onConfigure: (db) async {
             await db.execute('PRAGMA foreign_keys = ON');
           },
@@ -82,6 +83,12 @@ class SqfliteProfileStore implements LocalProfileStore {
                 pref_value TEXT NOT NULL
               )
             ''');
+            await _createSyncQueueTable(db);
+          },
+          onUpgrade: (db, oldVersion, newVersion) async {
+            if (oldVersion < 2) {
+              await _createSyncQueueTable(db);
+            }
           },
         ),
       );
@@ -89,6 +96,23 @@ class SqfliteProfileStore implements LocalProfileStore {
     } catch (e) {
       throw LocalStorageException('Failed to open local SQLite database', e);
     }
+  }
+
+  Future<void> _createSyncQueueTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_queue (
+        op_id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        profile_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        next_retry_at_ms INTEGER,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
   }
 
   PlayerProfile _rowToProfile(Map<String, Object?> row) {
@@ -291,14 +315,37 @@ class SqfliteProfileStore implements LocalProfileStore {
   }
 
   @override
-  Future<void> unlockAchievement(String uid, String achievementId) async {
+  Future<Map<String, DateTime>> getAchievementTimestamps(String uid) async {
+    final db = await _open();
+    final rows = await db.query(
+      'achievements',
+      columns: ['achievement_id', 'unlocked_at'],
+      where: 'profile_id = ?',
+      whereArgs: [uid],
+    );
+    return {
+      for (final r in rows)
+        r['achievement_id'] as String: DateTime.fromMillisecondsSinceEpoch(
+          (r['unlocked_at'] as num?)?.toInt() ??
+              DateTime.now().millisecondsSinceEpoch,
+        ),
+    };
+  }
+
+  @override
+  Future<void> unlockAchievement(
+    String uid,
+    String achievementId, {
+    DateTime? unlockedAt,
+  }) async {
     final db = await _open();
     await db.insert(
       'achievements',
       {
         'profile_id': uid,
         'achievement_id': achievementId,
-        'unlocked_at': DateTime.now().millisecondsSinceEpoch,
+        'unlocked_at':
+            (unlockedAt ?? DateTime.now()).millisecondsSinceEpoch,
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
@@ -329,6 +376,84 @@ class SqfliteProfileStore implements LocalProfileStore {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
+  }
+
+  @override
+  Future<List<SyncQueueItem>> getPendingSyncItems({
+    String? profileId,
+    int limit = 100,
+  }) async {
+    final db = await _open();
+    final rows = await db.query(
+      'sync_queue',
+      where: profileId == null ? null : 'profile_id = ?',
+      whereArgs: profileId == null ? null : [profileId],
+      orderBy: 'created_at ASC',
+      limit: limit,
+    );
+    return rows.map((r) {
+      final rawPayload = _decodeJsonMap(r['payload_json'] as String?);
+      return SyncQueueItem(
+        opId: (r['op_id'] as String?) ?? '',
+        entityType: SyncEntityType.fromId((r['entity_type'] as String?) ?? ''),
+        entityId: (r['entity_id'] as String?) ?? '',
+        profileId: (r['profile_id'] as String?) ?? '',
+        payload: rawPayload,
+        retryCount: (r['retry_count'] as int?) ?? 0,
+        nextRetryAtMs: r['next_retry_at_ms'] as int?,
+        lastError: r['last_error'] as String?,
+        createdAtMs: (r['created_at'] as int?) ?? 0,
+        updatedAtMs: (r['updated_at'] as int?) ?? 0,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> enqueueSyncItem(SyncQueueItem item) async {
+    final db = await _open();
+    await db.insert(
+      'sync_queue',
+      {
+        'op_id': item.opId,
+        'entity_type': item.entityType.id,
+        'entity_id': item.entityId,
+        'profile_id': item.profileId,
+        'payload_json': jsonEncode(item.payload),
+        'retry_count': item.retryCount,
+        'next_retry_at_ms': item.nextRetryAtMs,
+        'last_error': item.lastError,
+        'created_at': item.createdAtMs,
+        'updated_at': item.updatedAtMs,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> markSyncItemFailed(
+    String opId, {
+    required int retryCount,
+    int? nextRetryAtMs,
+    String? error,
+  }) async {
+    final db = await _open();
+    await db.update(
+      'sync_queue',
+      {
+        'retry_count': retryCount,
+        'next_retry_at_ms': nextRetryAtMs,
+        'last_error': error,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'op_id = ?',
+      whereArgs: [opId],
+    );
+  }
+
+  @override
+  Future<void> removeSyncItem(String opId) async {
+    final db = await _open();
+    await db.delete('sync_queue', where: 'op_id = ?', whereArgs: [opId]);
   }
 }
 

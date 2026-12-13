@@ -1,6 +1,5 @@
-import 'dart:math';
+import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -10,30 +9,55 @@ import 'package:the_notebook_club/features/auth/domain/auth_user.dart';
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository({
     FirebaseAuth? auth,
-    FirebaseFirestore? firestore,
     GoogleSignIn? googleSignIn,
   })  : _auth = auth ?? FirebaseAuth.instance,
-        _firestore = firestore ?? FirebaseFirestore.instance,
         _googleSignIn = googleSignIn ?? GoogleSignIn();
 
   final FirebaseAuth _auth;
-  final FirebaseFirestore _firestore;
   final GoogleSignIn _googleSignIn;
+  final _userRefreshController = StreamController<AppUser?>.broadcast();
 
-  AppUser? _mapUser(User? user) {
+  AppUser? _mapUser(
+    User? user, {
+    String? fallbackDisplayName,
+    String? fallbackEmail,
+    bool? fallbackIsAnonymous,
+  }) {
     if (user == null) return null;
+    final resolvedName =
+        (user.displayName != null && user.displayName!.trim().isNotEmpty)
+            ? user.displayName!.trim()
+            : fallbackDisplayName;
+    final resolvedEmail =
+        (user.email != null && user.email!.trim().isNotEmpty)
+            ? user.email!.trim()
+            : fallbackEmail;
     return AppUser(
       uid: user.uid,
-      email: user.email,
-      displayName: user.displayName,
-      isAnonymous: user.isAnonymous,
+      email: resolvedEmail,
+      displayName: resolvedName,
+      isAnonymous: fallbackIsAnonymous ?? user.isAnonymous,
       providerIds: user.providerData.map((e) => e.providerId).toList(),
     );
   }
 
   @override
-  Stream<AppUser?> authStateChanges() =>
-      _auth.authStateChanges().map(_mapUser);
+  Stream<AppUser?> authStateChanges() {
+    return Stream<AppUser?>.multi((controller) {
+      final authSub = _auth.authStateChanges().listen(
+            (u) => controller.add(_mapUser(u)),
+            onError: controller.addError,
+          );
+      final refreshSub = _userRefreshController.stream.listen(
+            controller.add,
+            onError: controller.addError,
+          );
+      controller.onCancel = () async {
+        await authSub.cancel();
+        await refreshSub.cancel();
+      };
+    });
+  }
 
   @override
   AppUser? get currentUser => _mapUser(_auth.currentUser);
@@ -47,8 +71,13 @@ class FirebaseAuthRepository implements AuthRepository {
       email: email.trim(),
       password: password,
     );
-    final user = cred.user!;
-    await _ensureUserDocuments(user);
+    final user = cred.user;
+    if (user == null) {
+      throw FirebaseAuthException(
+        code: 'internal-error',
+        message: 'Sign-in did not return an authenticated account.',
+      );
+    }
     return _mapUser(user)!;
   }
 
@@ -63,10 +92,29 @@ class FirebaseAuthRepository implements AuthRepository {
       email: email.trim(),
       password: password,
     );
-    final user = cred.user!;
-    await user.updateDisplayName(trimmedName);
-    await _ensureUserDocuments(user, preferredUsername: trimmedName);
-    return _mapUser(user)!;
+    final user = cred.user;
+    if (user == null) {
+      throw FirebaseAuthException(
+        code: 'internal-error',
+        message: 'Registration did not return an authenticated account.',
+      );
+    }
+    if (trimmedName.isNotEmpty) {
+      try {
+        await user.updateDisplayName(trimmedName);
+        await user.reload();
+      } catch (_) {
+        // Non-fatal: the Firebase account was already created cleanly.
+      }
+    }
+    final mapped = _mapUser(
+      _auth.currentUser ?? user,
+      fallbackDisplayName: trimmedName.isNotEmpty ? trimmedName : null,
+    )!;
+    if (!_userRefreshController.isClosed) {
+      _userRefreshController.add(mapped);
+    }
+    return mapped;
   }
 
   @override
@@ -95,107 +143,98 @@ class FirebaseAuthRepository implements AuthRepository {
       );
       cred = await _auth.signInWithCredential(oauthCred);
     }
-    final user = cred.user!;
-    await _ensureUserDocuments(user, preferredUsername: user.displayName);
+    final user = cred.user;
+    if (user == null) {
+      throw FirebaseAuthException(
+        code: 'internal-error',
+        message: 'Google sign-in did not return an authenticated account.',
+      );
+    }
     return _mapUser(user)!;
   }
 
   @override
   Future<AppUser> signInAsGuest({String? username}) async {
     final cred = await _auth.signInAnonymously();
-    final user = cred.user!;
+    final user = cred.user;
+    if (user == null) {
+      throw FirebaseAuthException(
+        code: 'internal-error',
+        message: 'Guest sign-in did not return an authenticated account.',
+      );
+    }
+    final shortUid = user.uid.length >= 5
+        ? user.uid.substring(0, 5).toUpperCase()
+        : user.uid.toUpperCase();
     final guestName = (username != null && username.trim().isNotEmpty)
         ? username.trim()
-        : 'Guest_${user.uid.substring(0, 5).toUpperCase()}';
-    await user.updateDisplayName(guestName);
-    await _ensureUserDocuments(user, preferredUsername: guestName);
-    return _mapUser(user)!;
+        : 'Guest_$shortUid';
+    try {
+      await user.updateDisplayName(guestName);
+    } catch (_) {
+      // Non-fatal: guest auth session remains valid.
+    }
+    return _mapUser(
+      _auth.currentUser ?? user,
+      fallbackDisplayName: guestName,
+    )!;
+  }
+
+  @override
+  Future<AppUser> linkGuestWithEmail({
+    required String email,
+    required String password,
+    String? username,
+  }) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('Sign in as a guest before upgrading your account.');
+    }
+    if (!user.isAnonymous) {
+      throw StateError('Only guest accounts can be upgraded with an email.');
+    }
+    final trimmedEmail = email.trim();
+    final trimmedName = username?.trim() ?? '';
+    final credential = EmailAuthProvider.credential(
+      email: trimmedEmail,
+      password: password,
+    );
+    final linkedCred = await user.linkWithCredential(credential);
+    final linkedUser = linkedCred.user ?? user;
+    if (trimmedName.isNotEmpty) {
+      try {
+        await linkedUser.updateDisplayName(trimmedName);
+        await linkedUser.reload();
+      } catch (_) {}
+    }
+    final mapped = _mapUser(
+      _auth.currentUser ?? linkedUser,
+      fallbackDisplayName: trimmedName.isNotEmpty ? trimmedName : null,
+      fallbackEmail: trimmedEmail,
+      fallbackIsAnonymous: false,
+    )!;
+    if (!_userRefreshController.isClosed) {
+      _userRefreshController.add(mapped);
+    }
+    return mapped;
   }
 
   @override
   Future<void> signOut() async {
-    if (!kIsWeb) {
+    final hasGoogle = _auth.currentUser?.providerData
+            .any((p) => p.providerId == 'google.com') ??
+        false;
+    if (!kIsWeb && hasGoogle) {
       try {
-        await _googleSignIn.signOut();
+        await _googleSignIn.signOut().timeout(const Duration(seconds: 2));
       } catch (_) {}
     }
     await _auth.signOut();
   }
-
-  Future<void> _ensureUserDocuments(
-    User user, {
-    String? preferredUsername,
-  }) async {
-    final pubRef = _firestore.collection('usersPublic').doc(user.uid);
-    final privRef = _firestore.collection('usersPrivate').doc(user.uid);
-
-    final existing = await pubRef.get();
-    final now = FieldValue.serverTimestamp();
-
-    if (!existing.exists) {
-      final baseName = (preferredUsername?.trim().isNotEmpty ?? false)
-          ? preferredUsername!.trim()
-          : (user.displayName?.trim().isNotEmpty ?? false)
-              ? user.displayName!.trim()
-              : 'Scholar_${user.uid.substring(0, 5)}';
-      final friendCode = _generateFriendCode(user.uid);
-
-      await pubRef.set({
-        'uid': user.uid,
-        'username': baseName,
-        'usernameLower': baseName.toLowerCase(),
-        'friendCode': friendCode,
-        'avatarId': 'pen',
-        'avatarUrl': null,
-        'xp': 0,
-        'level': 1,
-        'isGuest': user.isAnonymous,
-        'online': true,
-        'lastSeen': now,
-        'createdAt': now,
-        'stats': {
-          'wins': 0,
-          'losses': 0,
-          'draws': 0,
-          'gamesPlayed': 0,
-          'perGame': <String, dynamic>{},
-        },
-      });
-    } else {
-      await pubRef.update({
-        'online': true,
-        'lastSeen': now,
-      });
-    }
-
-    final privSnap = await privRef.get();
-    if (!privSnap.exists) {
-      await privRef.set({
-        'email': user.email,
-        'authProviders': user.providerData.map((p) => p.providerId).toList(),
-        'blockedUids': <String>[],
-        'dailyChallenges': <String, dynamic>{},
-        'settings': {
-          'themeMode': 'light',
-          'soundEnabled': true,
-          'hapticsEnabled': true,
-          'reducedMotion': false,
-        },
-        'updatedAt': now,
-      });
-    }
-  }
-
-  String _generateFriendCode(String seed) {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final rng = Random(seed.hashCode ^ DateTime.now().microsecondsSinceEpoch);
-    final code = List.generate(6, (_) => chars[rng.nextInt(chars.length)]).join();
-    return 'NB-$code';
-  }
 }
 
 /// Offline / unconfigured fallback AuthRepository when Firebase has not yet
-/// been initialized (e.g., before running `flutterfire configure` or emulator).
+/// been initialized (e.g., default offline mode or before running setup).
 /// Does NOT pretend to authenticate with a backend; clearly supports local play
 /// mode while reporting unconfigured Firebase status.
 class UnconfiguredAuthRepository implements AuthRepository {
@@ -207,7 +246,7 @@ class UnconfiguredAuthRepository implements AuthRepository {
 
   Never _unconfigured() {
     throw StateError(
-      'Firebase is not configured. Configure Firebase or enable the emulator to use online accounts.',
+      'Firebase authentication is disabled or unavailable in this build.',
     );
   }
 
@@ -234,6 +273,14 @@ class UnconfiguredAuthRepository implements AuthRepository {
 
   @override
   Future<AppUser> signInWithGoogle() async => _unconfigured();
+
+  @override
+  Future<AppUser> linkGuestWithEmail({
+    required String email,
+    required String password,
+    String? username,
+  }) async =>
+      _unconfigured();
 
   @override
   Future<void> signOut() async {}

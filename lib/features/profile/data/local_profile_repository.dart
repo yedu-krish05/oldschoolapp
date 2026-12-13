@@ -1,16 +1,29 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:the_notebook_club/core/config/app_config.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_store.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
+import 'package:the_notebook_club/features/profile/domain/sync_models.dart';
 import 'package:uuid/uuid.dart';
 
 class LocalProfileRepository {
-  LocalProfileRepository(this._store);
+  LocalProfileRepository(
+    this._store, {
+    bool? enableCloudSyncQueue,
+  }) : _enableCloudSyncQueue = enableCloudSyncQueue ?? AppConfig.enableFirebase;
 
   final LocalProfileStore _store;
+  final bool _enableCloudSyncQueue;
   static const _activeProfilePrefKey = 'active_profile_uid';
   static const _uuid = Uuid();
+
+  static const Set<String> eligibleCloudMatchModes = {
+    'solo_ai',
+    'pass_and_play',
+    'lan_host',
+    'lan_client',
+  };
 
   final _profileController = StreamController<PlayerProfile?>.broadcast();
   final _allProfilesController =
@@ -18,6 +31,9 @@ class LocalProfileRepository {
   final _matchesController =
       StreamController<List<MatchSummary>>.broadcast();
   final _achievementsController = StreamController<Set<String>>.broadcast();
+  final _syncMutationController = StreamController<String>.broadcast();
+
+  Stream<String> get onLocalMutation => _syncMutationController.stream;
 
   bool _initialized = false;
   Future<PlayerProfile>? _inFlightEnsure;
@@ -60,6 +76,7 @@ class LocalProfileRepository {
         username: 'Scholar',
         avatarId: 'pen',
         makeActive: true,
+        isAutoDefault: true,
       );
     } else if (!_initialized) {
       _initialized = true;
@@ -124,6 +141,7 @@ class LocalProfileRepository {
     required String username,
     required String avatarId,
     required bool makeActive,
+    bool isAutoDefault = false,
   }) async {
     final uid = _uuid.v4();
     final profile = PlayerProfile(
@@ -138,12 +156,18 @@ class LocalProfileRepository {
       stats: const PlayerStats(),
     );
     await _store.upsertProfile(profile);
+    if (!isAutoDefault) {
+      await _enqueueProfileOp(profile);
+    }
     if (makeActive) {
       await _store.setPref(_activeProfilePrefKey, uid);
     }
     final activeUid =
         makeActive ? uid : (await _store.getPref(_activeProfilePrefKey)) ?? uid;
     await _emitAll(activeUid);
+    if (_enableCloudSyncQueue && !_syncMutationController.isClosed) {
+      _syncMutationController.add(profile.uid);
+    }
     return profile;
   }
 
@@ -173,8 +197,12 @@ class LocalProfileRepository {
       avatarUrl: avatarUrl ?? existing.avatarUrl,
     );
     await _store.upsertProfile(updated);
+    await _enqueueProfileOp(updated);
     final activeUid = await _store.getPref(_activeProfilePrefKey);
     await _emitAll(activeUid ?? uid);
+    if (_enableCloudSyncQueue && !_syncMutationController.isClosed) {
+      _syncMutationController.add(updated.uid);
+    }
     return updated;
   }
 
@@ -193,6 +221,7 @@ class LocalProfileRepository {
         username: 'Scholar',
         avatarId: 'pen',
         makeActive: true,
+        isAutoDefault: true,
       );
       return;
     }
@@ -264,13 +293,20 @@ class LocalProfileRepository {
       // Check & unlock local achievements
       final unlocked = Set<String>.from(
           await _store.getUnlockedAchievements(profileId));
+      final newlyUnlocked = <String, DateTime>{};
       var bonusXp = 0;
 
       Future<void> tryUnlock(String id, int bonus) async {
         if (!unlocked.contains(id)) {
+          final unlockedAt = DateTime.now();
           unlocked.add(id);
+          newlyUnlocked[id] = unlockedAt;
           bonusXp += bonus;
-          await _store.unlockAchievement(profileId, id);
+          await _store.unlockAchievement(
+            profileId,
+            id,
+            unlockedAt: unlockedAt,
+          );
         }
       }
 
@@ -321,9 +357,19 @@ class LocalProfileRepository {
         completedAt: now,
       );
       await _store.insertMatch(profileId, match);
+      if (match.status == 'completed' &&
+          eligibleCloudMatchModes.contains(match.mode)) {
+        await _enqueueMatchOp(profileId, match);
+      }
+      for (final entry in newlyUnlocked.entries) {
+        await _enqueueAchievementOp(profileId, entry.key, entry.value);
+      }
 
       final activeUid = await _store.getPref(_activeProfilePrefKey);
       await _emitAll(activeUid ?? profileId);
+      if (_enableCloudSyncQueue && !_syncMutationController.isClosed) {
+        _syncMutationController.add(profileId);
+      }
       return updated;
     } finally {
       if (dedupKey != null) {
@@ -359,10 +405,122 @@ class LocalProfileRepository {
     return 'NB-$code';
   }
 
+  Future<void> _enqueueProfileOp(PlayerProfile profile) async {
+    if (!_enableCloudSyncQueue) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await _store.enqueueSyncItem(
+      SyncQueueItem(
+        opId: 'profile:${profile.uid}',
+        entityType: SyncEntityType.profile,
+        entityId: profile.uid,
+        profileId: profile.uid,
+        payload: {
+          ...profile.toMap(),
+          'updatedAtMs': nowMs,
+        },
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      ),
+    );
+  }
+
+  Future<void> _enqueueMatchOp(String profileId, MatchSummary match) async {
+    if (!_enableCloudSyncQueue) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await _store.enqueueSyncItem(
+      SyncQueueItem(
+        opId: 'match:${match.matchId}',
+        entityType: SyncEntityType.match,
+        entityId: match.matchId,
+        profileId: profileId,
+        payload: match.toLocalMap(),
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      ),
+    );
+  }
+
+  Future<void> _enqueueAchievementOp(
+    String profileId,
+    String achievementId,
+    DateTime unlockedAt,
+  ) async {
+    if (!_enableCloudSyncQueue) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await _store.enqueueSyncItem(
+      SyncQueueItem(
+        opId: 'achievement:$profileId:$achievementId',
+        entityType: SyncEntityType.achievement,
+        entityId: achievementId,
+        profileId: profileId,
+        payload: {
+          'achievementId': achievementId,
+          'unlockedAtMs': unlockedAt.millisecondsSinceEpoch,
+        },
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      ),
+    );
+  }
+
+  Future<List<SyncQueueItem>> getPendingSyncItems({
+    String? profileId,
+    int limit = 100,
+  }) =>
+      _store.getPendingSyncItems(profileId: profileId, limit: limit);
+
+  Future<void> markSyncItemFailed(
+    String opId, {
+    required int retryCount,
+    int? nextRetryAtMs,
+    String? error,
+  }) =>
+      _store.markSyncItemFailed(
+        opId,
+        retryCount: retryCount,
+        nextRetryAtMs: nextRetryAtMs,
+        error: error,
+      );
+
+  Future<void> enqueueSyncItem(SyncQueueItem item) =>
+      _store.enqueueSyncItem(item);
+
+  Future<void> removeSyncItem(String opId) => _store.removeSyncItem(opId);
+
+  Future<Map<String, DateTime>> getAchievementTimestamps(String uid) =>
+      _store.getAchievementTimestamps(uid);
+
+  Future<String?> getPref(String key) => _store.getPref(key);
+
+  Future<void> setPref(String key, String? value) => _store.setPref(key, value);
+
+  /// Merges reconciled cloud state back into local persistence without
+  /// re-queueing outbound sync operations.
+  Future<void> applyCloudMerge({
+    required PlayerProfile mergedProfile,
+    required List<MatchSummary> missingCloudMatches,
+    required Map<String, DateTime> missingCloudAchievements,
+  }) async {
+    for (final match in missingCloudMatches) {
+      await _store.insertMatch(mergedProfile.uid, match);
+    }
+    for (final entry in missingCloudAchievements.entries) {
+      await _store.unlockAchievement(
+        mergedProfile.uid,
+        entry.key,
+        unlockedAt: entry.value,
+      );
+    }
+    await _store.upsertProfile(mergedProfile);
+    final activeUid = await _store.getPref(_activeProfilePrefKey);
+    await _emitAll(activeUid ?? mergedProfile.uid);
+  }
+
   void dispose() {
     _profileController.close();
     _allProfilesController.close();
     _matchesController.close();
     _achievementsController.close();
+    _syncMutationController.close();
   }
 }

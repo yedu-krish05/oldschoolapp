@@ -21,5 +21,13 @@ abstract class AuthRepository {
 
   Future<AppUser> signInAsGuest({String? username});
 
+  /// Links an active anonymous/guest user to an email/password credential
+  /// while preserving the exact same Firebase UID.
+  Future<AppUser> linkGuestWithEmail({
+    required String email,
+    required String password,
+    String? username,
+  });
+
   Future<void> signOut();
 }

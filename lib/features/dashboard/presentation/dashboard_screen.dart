@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:the_notebook_club/core/config/app_config.dart';
 import 'package:the_notebook_club/core/routing/app_router.dart';
 import 'package:the_notebook_club/core/theme/notebook_colors.dart';
 import 'package:the_notebook_club/core/theme/notebook_theme.dart';
@@ -52,10 +53,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         profile?.username ?? authUser?.displayName ?? 'Notebook Guest';
 
     final filteredGames = GameCatalog.all.where((g) {
-      final matchesCat = _selectedCategory == GameCategory.all ||
+      final matchesCat =
+          _selectedCategory == GameCategory.all ||
           g.categories.contains(_selectedCategory);
       final q = _searchQuery.trim().toLowerCase();
-      final matchesSearch = q.isEmpty ||
+      final matchesSearch =
+          q.isEmpty ||
           g.shortTitle.toLowerCase().contains(q) ||
           g.subtitle.toLowerCase().contains(q) ||
           g.description.toLowerCase().contains(q);
@@ -63,7 +66,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }).toList();
 
     final activeMatches = matches.where((m) => m.status == 'active').toList();
-    final recentMatches = matches.where((m) => m.status != 'active').take(3).toList();
+    final recentMatches = matches
+        .where((m) => m.status != 'active')
+        .take(3)
+        .toList();
     final onlineFriends = friends.where((f) => f.online).toList();
 
     return CustomScrollView(
@@ -109,7 +115,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       child: ChoiceChip(
                         label: Text(cat.label),
                         selected: selected,
-                        onSelected: (_) => setState(() => _selectedCategory = cat),
+                        onSelected: (_) =>
+                            setState(() => _selectedCategory = cat),
                       ),
                     );
                   }).toList(),
@@ -177,8 +184,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     final cols = constraints.maxWidth >= 980
                         ? 3
                         : constraints.maxWidth >= 600
-                            ? 2
-                            : 1;
+                        ? 2
+                        : 1;
                     return GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -205,8 +212,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.wifi_tethering_rounded,
-                            color: colors.accentBlue),
+                        Icon(
+                          Icons.wifi_tethering_rounded,
+                          color: colors.accentBlue,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -275,7 +284,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ),
                       TextButton(
                         onPressed: () {
-                          ref.read(localOnlyModeProvider.notifier).state = false;
+                          ref.read(localOnlyModeProvider.notifier).state =
+                              false;
                           context.go('/auth');
                         },
                         child: const Text('Sign In'),
@@ -299,10 +309,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   height: 92,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: (onlineFriends.isNotEmpty
-                            ? onlineFriends
-                            : friends)
-                        .length,
+                    itemCount:
+                        (onlineFriends.isNotEmpty ? onlineFriends : friends)
+                            .length,
                     separatorBuilder: (_, __) => const SizedBox(width: 10),
                     itemBuilder: (context, idx) {
                       final f = (onlineFriends.isNotEmpty
@@ -345,18 +354,40 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 860;
+                  final profileRepo = ref.read(profileRepositoryProvider);
                   final dailyCard = _DailyChallengesCard(
                     challenges: challenges,
-                    canClaimOnline: authUser != null && fb.initialized,
+                    // Only offer claiming when the repository actually
+                    // supports it. In the Spark architecture claiming is
+                    // stubbed out, so the button stays hidden (badge shown)
+                    // instead of leading to an UnsupportedError.
+                    canClaimOnline:
+                        authUser != null &&
+                        fb.initialized &&
+                        AppConfig.useCloudFunctions &&
+                        (profileRepo?.supportsDailyChallengeClaim ?? false),
                     onClaim: (id) async {
+                      final repo = ref.read(profileRepositoryProvider);
+                      if (repo == null || !repo.supportsDailyChallengeClaim) {
+                        return;
+                      }
                       try {
-                        await ref
-                            .read(profileRepositoryProvider)
-                            ?.claimDailyChallenge(id);
+                        await repo.claimDailyChallenge(id);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                                content: Text('Daily challenge XP claimed!')),
+                              content: Text('Daily challenge XP claimed!'),
+                            ),
+                          );
+                        }
+                      } on UnsupportedError {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Daily challenge claims are unavailable right now.',
+                              ),
+                            ),
                           );
                         }
                       } catch (e) {
@@ -814,55 +845,55 @@ class _DailyChallengesCard extends StatelessWidget {
             )
           else
             ...challenges.map((c) {
-            final pct = (c.progress / c.target).clamp(0.0, 1.0);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          c.title,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+              final pct = (c.progress / c.target).clamp(0.0, 1.0);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            c.title,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
                         ),
-                      ),
-                      if (c.claimed)
-                        NotebookBadge(
-                          label: 'Claimed',
-                          color: colors.accentGreen,
-                        )
-                      else if (c.completed && canClaimOnline)
-                        TextButton(
-                          onPressed: () => onClaim(c.id),
-                          child: Text('Claim +${c.xpReward} XP'),
-                        )
-                      else
-                        NotebookBadge(
-                          label: '+${c.xpReward} XP',
-                          color: colors.accentAmber,
-                        ),
-                    ],
-                  ),
-                  Text(
-                    '${c.description} (${c.progress}/${c.target})',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 5),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: pct,
-                      minHeight: 7,
-                      backgroundColor: colors.paperAlt,
-                      color: colors.accentBlue,
+                        if (c.claimed)
+                          NotebookBadge(
+                            label: 'Claimed',
+                            color: colors.accentGreen,
+                          )
+                        else if (c.completed && canClaimOnline)
+                          TextButton(
+                            onPressed: () => onClaim(c.id),
+                            child: Text('Claim +${c.xpReward} XP'),
+                          )
+                        else
+                          NotebookBadge(
+                            label: '+${c.xpReward} XP',
+                            color: colors.accentAmber,
+                          ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-            );
-          }),
+                    Text(
+                      '${c.description} (${c.progress}/${c.target})',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: pct,
+                        minHeight: 7,
+                        backgroundColor: colors.paperAlt,
+                        color: colors.accentBlue,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -916,7 +947,9 @@ class _LeaderboardPreviewCard extends StatelessWidget {
                         '#$rank',
                         style: NotebookTheme.handwritten(
                           fontSize: 20,
-                          color: rank == 1 ? colors.accentAmber : colors.inkMuted,
+                          color: rank == 1
+                              ? colors.accentAmber
+                              : colors.inkMuted,
                         ),
                       ),
                     ),

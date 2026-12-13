@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,7 +8,6 @@ import 'package:the_notebook_club/core/routing/app_router.dart';
 import 'package:the_notebook_club/core/services/feedback_service.dart';
 import 'package:the_notebook_club/core/theme/notebook_theme.dart';
 import 'package:the_notebook_club/features/auth/presentation/auth_controller.dart';
-import 'package:the_notebook_club/features/multiplayer/data/multiplayer_repository.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_repository.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_store.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
@@ -20,7 +17,10 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final localStore = createPlatformProfileStore(prefs);
-  final localRepo = LocalProfileRepository(localStore);
+  final localRepo = LocalProfileRepository(
+    localStore,
+    enableCloudSyncQueue: AppConfig.enableFirebase,
+  );
   await localRepo.ensureActiveProfile();
   localRepo.dispose();
 
@@ -53,14 +53,25 @@ class NotebookClubApp extends ConsumerStatefulWidget {
   ConsumerState<NotebookClubApp> createState() => _NotebookClubAppState();
 }
 
-class _NotebookClubAppState extends ConsumerState<NotebookClubApp> {
-  StreamSubscription<dynamic>? _globalPresenceSub;
-  String? _boundUid;
+class _NotebookClubAppState extends ConsumerState<NotebookClubApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
-    _globalPresenceSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(cloudSyncControllerProvider.notifier).onConnectivityRestored();
+    }
   }
 
   @override
@@ -68,19 +79,8 @@ class _NotebookClubAppState extends ConsumerState<NotebookClubApp> {
     GoogleFonts.config.allowRuntimeFetching = widget.allowFontFetching;
     final settings = ref.watch(settingsProvider);
     final router = ref.watch(appRouterProvider);
-    final fb = ref.watch(firebaseStatusProvider);
-    final authUser = ref.watch(authStateProvider).valueOrNull;
-
-    if (fb.initialized && authUser != null && _boundUid != authUser.uid) {
-      _boundUid = authUser.uid;
-      _globalPresenceSub?.cancel();
-      _globalPresenceSub =
-          ref.read(multiplayerRepositoryProvider)?.bindPresence(uid: authUser.uid);
-    } else if (authUser == null && _boundUid != null) {
-      _boundUid = null;
-      _globalPresenceSub?.cancel();
-      _globalPresenceSub = null;
-    }
+    ref.watch(profileBootstrapProvider);
+    ref.watch(cloudSyncControllerProvider);
 
     return MaterialApp.router(
       title: AppConfig.appName,

@@ -332,6 +332,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                           .read(authControllerProvider.notifier)
                                           .signInWithGoogle();
                                       if (ok && context.mounted) {
+                                        ref
+                                            .read(localOnlyModeProvider.notifier)
+                                            .state = false;
                                         context.go('/home');
                                       }
                                     }
@@ -350,6 +353,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                           .read(authControllerProvider.notifier)
                                           .signInAsGuest();
                                       if (ok && context.mounted) {
+                                        ref
+                                            .read(localOnlyModeProvider.notifier)
+                                            .state = false;
                                         context.go('/home');
                                       }
                                     }
