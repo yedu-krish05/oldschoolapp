@@ -51,6 +51,7 @@ class LanHostServer {
   HttpServer? _server;
   StreamSubscription<HttpRequest>? _requestSub;
   Timer? _cleanupTimer;
+  Timer? _npatDeadlineTimer;
   int _cleanupTimerCreations = 0;
   DateTime? _startedAt;
   List<String> _hostAddresses = const [];
@@ -119,6 +120,7 @@ class LanHostServer {
       onError: (_) {},
     );
     _startCleanupTimer();
+    _scheduleNpatDeadlineTimer();
     return _server!.port;
   }
 
@@ -136,12 +138,12 @@ class LanHostServer {
   /// Runs a single maintenance pass to expire disconnected seats past the
   /// reconnection grace window and remove idle/expired rooms.
   RoomCleanupReport runCleanupCycle({int? nowMs}) {
+    final now = nowMs ?? roomManager.currentTimeMs;
     final report = roomManager.cleanupExpiredAndIdleRooms(
       reconnectGracePeriod: reconnectGracePeriod,
       idleRoomTimeout: idleRoomTimeout,
-      nowMs: nowMs,
+      nowMs: now,
     );
-    if (!report.hasChanges) return report;
 
     for (final event in report.expiredSeats) {
       if (event.roomClosed) continue;
@@ -174,7 +176,50 @@ class LanHostServer {
     for (final roomId in report.affectedRoomIds) {
       _notifyRoomChanged(roomId);
     }
+
+    // Also sweep NPAT deadlines from the maintenance pass so an exhausted
+    // round still finalizes if its dedicated timer was cancelled or delayed.
+    _processNpatDeadlines(nowMs: now);
+    _scheduleNpatDeadlineTimer();
+
     return report;
+  }
+
+  /// Processes any NPAT rounds whose authoritative deadline has elapsed and
+  /// broadcasts the resulting state to connected clients.
+  @visibleForTesting
+  void runNpatDeadlineCycle({int? nowMs}) {
+    _processNpatDeadlines(nowMs: nowMs);
+    _scheduleNpatDeadlineTimer();
+  }
+
+  void _processNpatDeadlines({int? nowMs}) {
+    final events = roomManager.processNpatDeadlines(nowMs: nowMs);
+    for (final event in events) {
+      _broadcastGameUpdate(event.roomId);
+      if (event.finished) {
+        _broadcastGameFinished(event.roomId);
+      }
+      _notifyRoomChanged(event.roomId);
+    }
+  }
+
+  void _scheduleNpatDeadlineTimer() {
+    _npatDeadlineTimer?.cancel();
+    _npatDeadlineTimer = null;
+    if (!isRunning) return;
+
+    final nextDeadline = roomManager.nextNpatDeadlineMs();
+    if (nextDeadline == null) return;
+
+    final delayMs = nextDeadline - roomManager.currentTimeMs;
+    _npatDeadlineTimer = Timer(
+      Duration(milliseconds: delayMs < 0 ? 0 : delayMs + 20),
+      () {
+        if (!isRunning) return;
+        runNpatDeadlineCycle();
+      },
+    );
   }
 
   Future<HttpServer> _bindServer({
@@ -196,6 +241,8 @@ class LanHostServer {
   Future<void> stop() async {
     _cleanupTimer?.cancel();
     _cleanupTimer = null;
+    _npatDeadlineTimer?.cancel();
+    _npatDeadlineTimer = null;
 
     final server = _server;
     if (server == null) return;
@@ -295,6 +342,7 @@ class LanHostServer {
       roomCode: roomCode,
     );
     _notifyRoomChanged(snap.roomId);
+    _scheduleNpatDeadlineTimer();
     return snap;
   }
 
@@ -313,6 +361,7 @@ class LanHostServer {
       _broadcastGameStart(roomId);
     }
     _notifyRoomChanged(roomId);
+    _scheduleNpatDeadlineTimer();
     return started;
   }
 
@@ -324,6 +373,7 @@ class LanHostServer {
     _broadcastRoomState(roomId);
     _broadcastGameStart(roomId);
     _notifyRoomChanged(roomId);
+    _scheduleNpatDeadlineTimer();
   }
 
   void startRematch({
@@ -334,6 +384,7 @@ class LanHostServer {
     _broadcastRoomState(roomId);
     _broadcastGameStart(roomId);
     _notifyRoomChanged(roomId);
+    _scheduleNpatDeadlineTimer();
   }
 
   MoveOutcome submitHostMove({
@@ -351,6 +402,7 @@ class LanHostServer {
       _broadcastGameFinished(roomId);
     }
     _notifyRoomChanged(roomId);
+    _scheduleNpatDeadlineTimer();
     return outcome;
   }
 
@@ -610,6 +662,7 @@ class LanHostServer {
       _broadcastGameStart(roomId);
     }
     _notifyRoomChanged(roomId);
+    _scheduleNpatDeadlineTimer();
   }
 
   void _onGameMove(_ClientConnection conn, LanMessage msg) {
@@ -638,6 +691,7 @@ class LanHostServer {
       _broadcastGameFinished(roomId);
     }
     _notifyRoomChanged(roomId);
+    _scheduleNpatDeadlineTimer();
   }
 
   void _onPlayerLeft(_ClientConnection conn, LanMessage msg) {
@@ -685,6 +739,7 @@ class LanHostServer {
       _broadcastGameFinished(roomId);
     }
     _notifyRoomChanged(roomId);
+    _scheduleNpatDeadlineTimer();
   }
 
   void _handleDisconnect(_ClientConnection conn) {

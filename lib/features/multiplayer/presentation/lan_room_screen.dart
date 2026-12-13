@@ -48,6 +48,7 @@ class _LanRoomScreenState extends ConsumerState<LanRoomScreen> {
   int _npatSecondsLeft = 60;
   int _lastNpatRound = 0;
   Timer? _npatTimer;
+  LanRoomSnapshot? _lastNpatSnapshot;
 
   @override
   void dispose() {
@@ -60,23 +61,41 @@ class _LanRoomScreenState extends ConsumerState<LanRoomScreen> {
     super.dispose();
   }
 
-  void _syncNpatTimer(NpatState state) {
+  void _syncNpatTimer(NpatState state, LanRoomSnapshot snap) {
     if (state.phase != NpatPhase.answering) {
       _npatTimer?.cancel();
+      _npatTimer = null;
+      _lastNpatSnapshot = snap;
       return;
     }
-    if (_lastNpatRound != state.currentRound) {
-      _lastNpatRound = state.currentRound;
+
+    final remaining =
+        (snap.gameState['remainingSeconds'] as num?)?.toInt() ??
+            state.config.roundSeconds;
+    final roundChanged = _lastNpatRound != state.currentRound;
+    final snapshotChanged = !identical(snap, _lastNpatSnapshot);
+
+    if (roundChanged) {
       for (final c in _npatCtrls.values) {
         c.clear();
       }
-      _npatSecondsLeft = state.config.roundSeconds;
-      _npatTimer?.cancel();
+    }
+    _lastNpatRound = state.currentRound;
+    _lastNpatSnapshot = snap;
+
+    // The countdown is display-only. Only a fresh authoritative snapshot may
+    // reset it, so local ticks cannot be overwritten by an older snapshot.
+    if (roundChanged || snapshotChanged) {
+      _npatSecondsLeft = remaining.clamp(0, state.config.roundSeconds);
+    }
+
+    if (_npatTimer == null && _npatSecondsLeft > 0) {
       _npatTimer = Timer.periodic(const Duration(seconds: 1), (t) {
         if (!mounted) return;
-        if (_npatSecondsLeft <= 1) {
+        if (_npatSecondsLeft <= 0) {
           t.cancel();
-          _submitNpat();
+          _npatTimer = null;
+          setState(() => _npatSecondsLeft = 0);
         } else {
           setState(() => _npatSecondsLeft--);
         }
@@ -85,6 +104,9 @@ class _LanRoomScreenState extends ConsumerState<LanRoomScreen> {
   }
 
   Future<void> _submitNpat() async {
+    // Client-side guard only; the host is the authority and will reject any
+    // late submission that races the server deadline.
+    if (_npatSecondsLeft <= 0) return;
     await _runAction(
       () => ref.read(lanSessionProvider.notifier).submitMove({
         'answers': {
@@ -845,7 +867,7 @@ class _LanRoomScreenState extends ConsumerState<LanRoomScreen> {
 
       case GameType.npat:
         final npat = NpatState.fromJson(snap.gameState);
-        _syncNpatTimer(npat);
+        _syncNpatTimer(npat, snap);
         board = NpatBoard(
           state: npat,
           myPlayerId: myId,

@@ -89,6 +89,18 @@ class RoomCleanupReport {
       };
 }
 
+/// Emitted when the host automatically finalizes an NPAT round because its
+/// authoritative deadline elapsed.
+class NpatDeadlineEvent {
+  const NpatDeadlineEvent({
+    required this.roomId,
+    required this.finished,
+  });
+
+  final String roomId;
+  final bool finished;
+}
+
 typedef ClockFn = DateTime Function();
 
 class _HostedRoom {
@@ -135,6 +147,11 @@ class _HostedRoom {
   NpatState? npat;
   BattleshipLocalState? battleship;
   final Set<String> battleshipReadyPlayers = {};
+
+  // Authoritative NPAT timing. Only the host writes these values; clients
+  // receive them read-only in sanitized snapshots.
+  int npatRoundStartedAtMs = 0;
+  int npatRoundDeadlineMs = 0;
 }
 
 /// Authoritative host-side manager for LAN game rooms, membership, turns,
@@ -174,6 +191,10 @@ class LanRoomManager {
   final Map<String, String> _roomIdByCode = {};
 
   int _nowMs() => _clock().millisecondsSinceEpoch;
+
+  /// Current host time in epoch milliseconds. Exposed so the server can align
+  /// its deadline timer with the same clock the manager uses.
+  int get currentTimeMs => _nowMs();
 
   int get activeRoomCount => _roomsById.length;
 
@@ -624,6 +645,8 @@ class LanRoomManager {
     room.npat = null;
     room.battleship = null;
     room.battleshipReadyPlayers.clear();
+    room.npatRoundStartedAtMs = 0;
+    room.npatRoundDeadlineMs = 0;
     return true;
   }
 
@@ -707,6 +730,113 @@ class LanRoomManager {
       expiredSeats: expiredSeats,
       closedRoomIds: closedRoomIds,
     );
+  }
+
+  /// Earliest authoritative NPAT round deadline among active rounds, or null
+  /// when no NPAT round is awaiting a deadline.
+  int? nextNpatDeadlineMs() {
+    int? earliest;
+    for (final room in _roomsById.values) {
+      if (!_isNpatRoundAwaitingDeadline(room)) continue;
+      final deadline = room.npatRoundDeadlineMs;
+      if (earliest == null || deadline < earliest) {
+        earliest = deadline;
+      }
+    }
+    return earliest;
+  }
+
+  /// Finalizes any NPAT rounds whose authoritative answer deadline elapsed.
+  ///
+  /// Missing submissions (including disconnected or expired seats) are locked
+  /// in as blank answers first, then the round is scored using the existing
+  /// NPAT rules. A non-final round starts a fresh authoritative countdown.
+  /// Rounds where everyone submitted before the deadline stay in host-driven
+  /// dispute review, preserving the existing review rules.
+  List<NpatDeadlineEvent> processNpatDeadlines({int? nowMs}) {
+    final now = nowMs ?? _nowMs();
+    final events = <NpatDeadlineEvent>[];
+
+    for (final roomId in _roomsById.keys.toList()) {
+      final room = _roomsById[roomId];
+      if (room == null || !_isNpatRoundAwaitingDeadline(room)) continue;
+      if (now < room.npatRoundDeadlineMs) continue;
+
+      final event = _autoFinalizeNpatRound(room, now);
+      if (event != null) {
+        events.add(event);
+      }
+    }
+    return events;
+  }
+
+  bool _isNpatRoundAwaitingDeadline(_HostedRoom room) {
+    final state = room.npat;
+    if (room.gameType != GameType.npat ||
+        room.status != LanRoomStatus.playing ||
+        state == null ||
+        room.npatRoundDeadlineMs <= 0) {
+      return false;
+    }
+    // Only the answering phase is timed. Dispute review keeps its existing
+    // host-driven flow once every player has submitted in time.
+    return state.phase == NpatPhase.answering;
+  }
+
+  NpatDeadlineEvent? _autoFinalizeNpatRound(_HostedRoom room, int now) {
+    var state = room.npat;
+    if (state == null) return null;
+
+    if (state.phase == NpatPhase.disputeReview) {
+      // Everyone submitted before the deadline; lock and score normally.
+    } else if (state.phase == NpatPhase.answering) {
+      // Lock in blanks for anyone who did not submit (disconnected, expired
+      // seat, or simply ran out of time). Using the existing engine means the
+      // standard scoring rules are applied unchanged.
+      for (final pid in room.playerOrder) {
+        if (state!.submittedPlayers.contains(pid)) continue;
+        state = NpatEngine.submitAnswers(
+          state,
+          playerId: pid,
+          answers: const {},
+          allPlayerIds: room.playerOrder,
+        );
+      }
+      room.npat = state;
+    } else {
+      return null;
+    }
+
+    if (room.npat!.phase != NpatPhase.disputeReview) return null;
+
+    final next = NpatEngine.finalizeRound(room.npat!, rng: _rng);
+    room.npat = next;
+    room.scores = Map<String, int>.from(next.totalScores);
+    room.updatedAt = now;
+
+    if (next.isGameOver) {
+      room.status = LanRoomStatus.finished;
+      room.isDraw = next.winnerIds.length > 1;
+      room.winnerId = !room.isDraw && next.winnerIds.isNotEmpty
+          ? next.winnerIds.first
+          : null;
+      room.npatRoundStartedAtMs = 0;
+      room.npatRoundDeadlineMs = 0;
+      return NpatDeadlineEvent(roomId: room.roomId, finished: true);
+    }
+
+    _startNpatRoundClock(room, now, next);
+    return NpatDeadlineEvent(roomId: room.roomId, finished: false);
+  }
+
+  void _startNpatRoundClock(
+    _HostedRoom room,
+    int nowMs,
+    NpatState state,
+  ) {
+    room.npatRoundStartedAtMs = nowMs;
+    room.npatRoundDeadlineMs =
+        nowMs + (state.config.roundSeconds * 1000);
   }
 
   List<ExpiredSeatEvent> _expireDisconnectedSeatsInRoom(
@@ -833,6 +963,8 @@ class LanRoomManager {
       room.scores = {
         for (final id in room.playerOrder) id: id == winner ? 1 : 0,
       };
+      room.npatRoundStartedAtMs = 0;
+      room.npatRoundDeadlineMs = 0;
       return true;
     }
     return false;
@@ -864,7 +996,7 @@ class LanRoomManager {
       playerOrder: List<String>.unmodifiable(room.playerOrder),
       players: Map<String, LanPlayer>.unmodifiable(room.players),
       config: Map<String, dynamic>.unmodifiable(room.config),
-      gameState: _buildPublicGameState(room),
+      gameState: _buildPublicGameState(room, recipientPlayerId),
       matchId: room.matchId,
       matchNumber: room.matchNumber,
       winnerId: room.winnerId,
@@ -894,6 +1026,8 @@ class LanRoomManager {
     room.npat = null;
     room.battleship = null;
     room.battleshipReadyPlayers.clear();
+    room.npatRoundStartedAtMs = 0;
+    room.npatRoundDeadlineMs = 0;
 
     switch (room.gameType) {
       case GameType.ticTacToe:
@@ -931,6 +1065,7 @@ class LanRoomManager {
           ),
           rng: _rng,
         );
+        _startNpatRoundClock(room, _nowMs(), room.npat!);
         room.status = LanRoomStatus.playing;
         break;
       case GameType.battleship:
@@ -944,7 +1079,10 @@ class LanRoomManager {
     }
   }
 
-  Map<String, dynamic> _buildPublicGameState(_HostedRoom room) {
+  Map<String, dynamic> _buildPublicGameState(
+    _HostedRoom room,
+    String recipientPlayerId,
+  ) {
     if (room.status == LanRoomStatus.waiting) {
       return const {'pending': true};
     }
@@ -982,7 +1120,27 @@ class LanRoomManager {
           'guesserUid': guesserUid,
         };
       case GameType.npat:
-        return room.npat?.toJson() ?? const {'pending': true};
+        final state = room.npat;
+        if (state == null) return const {'pending': true};
+        final now = _nowMs();
+        final deadline = room.npatRoundDeadlineMs;
+        final remaining = deadline <= 0
+            ? 0
+            : ((deadline - now) / 1000).ceil().clamp(0, state.config.roundSeconds);
+        final json = state.toJson();
+        if (state.phase == NpatPhase.answering) {
+          // Never reveal another player's in-progress answers. Once the round
+          // reaches dispute review the answers are intentionally public.
+          final own = state.currentAnswers[recipientPlayerId];
+          json['currentAnswers'] = own == null
+              ? const <String, dynamic>{}
+              : {recipientPlayerId: own};
+        }
+        json['roundStartedAtMs'] = room.npatRoundStartedAtMs;
+        json['roundDeadlineMs'] = deadline;
+        json['serverNowMs'] = now;
+        json['remainingSeconds'] = remaining;
+        return json;
       case GameType.battleship:
         final bs = room.battleship;
         if (bs == null) return const {'pending': true};
@@ -1207,6 +1365,9 @@ class LanRoomManager {
     }
     final state = room.npat!;
     final action = move['action'];
+    final now = _nowMs();
+    final timedOut =
+        room.npatRoundDeadlineMs > 0 && now >= room.npatRoundDeadlineMs;
 
     if (action == 'toggle_dispute') {
       if (state.phase != NpatPhase.disputeReview) {
@@ -1250,16 +1411,33 @@ class LanRoomManager {
         room.isDraw = next.winnerIds.length > 1;
         room.winnerId =
             !room.isDraw && next.winnerIds.isNotEmpty ? next.winnerIds.first : null;
+        room.npatRoundStartedAtMs = 0;
+        room.npatRoundDeadlineMs = 0;
         return MoveOutcome(
             roomId: room.roomId, becamePlaying: false, finished: true);
       }
+      _startNpatRoundClock(room, _nowMs(), next);
       return MoveOutcome(
           roomId: room.roomId, becamePlaying: false, finished: false);
     }
 
+    if (timedOut) {
+      throw const LanRoomException(
+        'round_expired',
+        'The round deadline has passed. Answers are no longer accepted.',
+      );
+    }
     if (state.phase != NpatPhase.answering) {
       throw const LanRoomException(
           'invalid_phase', 'Not accepting answers right now.');
+    }
+    if (state.submittedPlayers.contains(player.playerId)) {
+      // Duplicate or retried submissions are ignored so they cannot overwrite
+      // locked-in answers or change scoring.
+      throw const LanRoomException(
+        'already_submitted',
+        'Answers were already submitted for this round.',
+      );
     }
     final rawAnswers = move['answers'];
     if (rawAnswers is! Map) {
