@@ -97,35 +97,50 @@ class ProfileScreen extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
                                       'Local Profiles (${allLocalProfiles.length})',
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w800),
                                     ),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: () =>
-                                        _openCreateDialog(context, ref),
-                                    icon: const Icon(Icons.add_rounded, size: 18),
-                                    label: const Text('New'),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: () => _confirmDeleteProfile(
-                                      context,
-                                      ref,
-                                      profile,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        TextButton.icon(
+                                          onPressed: () =>
+                                              _openCreateDialog(context, ref),
+                                          icon: const Icon(Icons.add_rounded,
+                                              size: 18),
+                                          label: const Text('New'),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: () =>
+                                              _confirmDeleteProfile(
+                                            context,
+                                            ref,
+                                            profile,
+                                          ),
+                                          icon: Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 18,
+                                              color: colors.accentCoral),
+                                          label: Text(
+                                            'Delete',
+                                            style: TextStyle(
+                                                color: colors.accentCoral),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    icon: Icon(Icons.delete_outline_rounded,
-                                        size: 18, color: colors.accentCoral),
-                                    label: Text(
-                                      'Delete',
-                                      style: TextStyle(color: colors.accentCoral),
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                               if (allLocalProfiles.isNotEmpty) ...[
                                 const SizedBox(height: 8),
@@ -582,11 +597,14 @@ class _ProfileHeaderCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            profile.friendCode,
-                            style: NotebookTheme.mono(
-                              fontSize: 13,
-                              color: colors.accentBlue,
+                          Flexible(
+                            child: Text(
+                              profile.friendCode,
+                              overflow: TextOverflow.ellipsis,
+                              style: NotebookTheme.mono(
+                                fontSize: 13,
+                                color: colors.accentBlue,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -606,22 +624,28 @@ class _ProfileHeaderCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              NotebookBadge(
-                label: 'Level ${profile.level}',
-                icon: Icons.star_rounded,
-                color: colors.accentAmber,
-              ),
-              Text(
-                '${profile.xp} / ${profile.xpForNextLevel} XP',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: colors.inkMuted,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                NotebookBadge(
+                  label: 'Level ${profile.level}',
+                  icon: Icons.star_rounded,
+                  color: colors.accentAmber,
                 ),
-              ),
-            ],
+                Text(
+                  '${profile.xp} / ${profile.xpForNextLevel} XP',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: colors.inkMuted,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           ClipRRect(

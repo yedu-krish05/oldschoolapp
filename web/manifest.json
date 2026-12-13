@@ -1,11 +1,11 @@
 {
-    "name": "the_notebook_club",
-    "short_name": "the_notebook_club",
+    "name": "The Notebook Club",
+    "short_name": "Notebook Club",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FBF7EE",
+    "theme_color": "#2855B8",
+    "description": "Classic pen-and-paper multiplayer games for Android and Web.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -135,28 +135,40 @@ class GamePlayShell extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: turnAccent, width: 1.6),
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color: turnAccent,
-                                shape: BoxShape.circle,
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      color: turnAccent,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      turnLabel,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                turnLabel,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.ink,
-                                ),
-                              ),
-                            ),
-                            if (scorePill != null) scorePill!,
-                          ],
+                              if (scorePill != null) scorePill!,
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),

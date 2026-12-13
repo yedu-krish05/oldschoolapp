@@ -104,6 +104,74 @@ class _LanCreateRoomScreenState extends ConsumerState<LanCreateRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.notebookColors;
+    final isWeb = ref.watch(isWebPlatformProvider);
+
+    if (isWeb) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Host Local Wi-Fi Room')),
+        body: RuledPaperBackground(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 540),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: SketchCard(
+                  borderColor: colors.accentAmber,
+                  backgroundColor: colors.accentAmber.withValues(alpha: 0.08),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Icon(
+                        Icons.phonelink_lock_rounded,
+                        size: 44,
+                        color: colors.accentAmber,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Android App Required to Host',
+                        textAlign: TextAlign.center,
+                        style: NotebookTheme.handwritten(
+                          fontSize: 28,
+                          color: colors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Web browsers cannot host a local Wi-Fi game server. Hosting a LAN room requires the Android application. You can still join a room hosted by an Android device or play local Pass & Play and Solo AI games.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 18),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          InkButton(
+                            label: 'Join LAN Room',
+                            icon: Icons.meeting_room_rounded,
+                            color: colors.accentBlue,
+                            onPressed: () => context.go('/lan/join'),
+                          ),
+                          InkButton(
+                            label: 'Return Home',
+                            icon: Icons.home_rounded,
+                            outlined: true,
+                            color: colors.accentGreen,
+                            onPressed: () => context.go('/home'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Host Local Wi-Fi Room')),

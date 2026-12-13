@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+/// Default TCP port used by Android LAN host servers and client join forms.
+const int kDefaultLanPort = 4567;
+
 /// All validated WebSocket JSON message types for LAN multiplayer.
 class LanMessageType {
   const LanMessageType._();

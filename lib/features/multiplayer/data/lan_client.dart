@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:the_notebook_club/features/multiplayer/domain/lan_protocol.dart';
 import 'package:the_notebook_club/features/multiplayer/domain/lan_qr_payload.dart';
 import 'package:the_notebook_club/features/multiplayer/domain/lan_room_models.dart';
@@ -107,7 +108,11 @@ class LanClient {
     this.maxReconnectAttempts = 3,
     this.reconnectBaseDelay = const Duration(milliseconds: 600),
     this.autoReconnect = true,
-  }) : _channelFactory = channelFactory ?? WebSocketChannel.connect;
+    bool? isWebOverride,
+    Uri? pageUriOverride,
+  })  : _channelFactory = channelFactory ?? WebSocketChannel.connect,
+        _isWeb = isWebOverride ?? kIsWeb,
+        _pageUriOverride = pageUriOverride;
 
   static const _uuid = Uuid();
   static const Set<String> _forbiddenMoveKeys = {
@@ -131,6 +136,34 @@ class LanClient {
   final int maxReconnectAttempts;
   final Duration reconnectBaseDelay;
   final bool autoReconnect;
+  final bool _isWeb;
+  final Uri? _pageUriOverride;
+
+  static bool isLoopbackHost(String host) {
+    final normalized = host.trim().toLowerCase();
+    return normalized == 'localhost' ||
+        normalized == '127.0.0.1' ||
+        normalized == '::1' ||
+        normalized == '[::1]';
+  }
+
+  /// Returns an actionable [LanClientException] when a browser context cannot
+  /// open an insecure `ws://` connection due to HTTPS mixed-content policy,
+  /// or `null` when no pre-flight browser block applies.
+  static LanClientException? browserMixedContentDiagnostic({
+    required bool isWeb,
+    required Uri? pageUri,
+    required String targetHost,
+    required int targetPort,
+  }) {
+    if (!isWeb || pageUri == null) return null;
+    if (pageUri.scheme.toLowerCase() != 'https') return null;
+    if (isLoopbackHost(targetHost)) return null;
+    return LanClientException(
+      'browser_mixed_content',
+      'Browser blocked ws://$targetHost:$targetPort because this page is served over HTTPS (mixed-content restriction). Switching to wss:// requires a TLS certificate that Android LAN hosts do not provide. Open the Web app over HTTP (or http://localhost for local testing), or use the Android app to join.',
+    );
+  }
 
   final _stateController = StreamController<LanClientState>.broadcast();
   final _roomController = StreamController<LanRoomSnapshot?>.broadcast();
@@ -248,6 +281,23 @@ class LanClient {
       ),
     );
 
+    final effectivePageUri =
+        _pageUriOverride ?? (kIsWeb ? Uri.base : null);
+    final mixedContentErr = browserMixedContentDiagnostic(
+      isWeb: _isWeb,
+      pageUri: effectivePageUri,
+      targetHost: host,
+      targetPort: port,
+    );
+    if (mixedContentErr != null) {
+      _emitState(_state.copyWith(
+        status: LanConnectionStatus.error,
+        lastErrorCode: mixedContentErr.code,
+        lastErrorMessage: mixedContentErr.message,
+      ));
+      throw mixedContentErr;
+    }
+
     final uri = Uri(scheme: 'ws', host: host, port: port, path: '/ws');
     final WebSocketChannel channel;
     try {
@@ -265,10 +315,22 @@ class LanClient {
       ));
       throw err;
     } catch (e) {
-      final err = LanClientException(
-        'connection_failed',
-        'Could not reach host at $host:$port. Check that the room is open and both devices share the same Wi-Fi or hotspot.',
-      );
+      final String errorCode;
+      final String errorMessage;
+      if (_isWeb && effectivePageUri?.scheme.toLowerCase() == 'https') {
+        errorCode = 'browser_mixed_content';
+        errorMessage =
+            'Browser blocked ws://$host:$port from an HTTPS origin. Secure wss:// requires a TLS certificate on the host, so open this Web app over HTTP (or http://localhost) or join from the Android app.';
+      } else if (_isWeb) {
+        errorCode = 'connection_failed';
+        errorMessage =
+            'Browser could not connect to ws://$host:$port. Verify the Android room is open, both devices share the same Wi-Fi or hotspot, and local network WebSockets are allowed.';
+      } else {
+        errorCode = 'connection_failed';
+        errorMessage =
+            'Could not reach host at $host:$port. Check that the room is open and both devices share the same Wi-Fi or hotspot.';
+      }
+      final err = LanClientException(errorCode, errorMessage);
       _emitState(_state.copyWith(
         status: LanConnectionStatus.error,
         lastErrorCode: err.code,

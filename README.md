@@ -1,92 +1,69 @@
 # The Notebook Club
 
-A cross-platform (Android & Responsive Web) multiplayer pen-and-paper gaming application built with **Flutter**, **Riverpod**, **GoRouter**, and **Firebase** (Auth, Cloud Firestore, Realtime Database, Cloud Functions, Storage, and App Check).
+**The Notebook Club** is a pen-and-paper multiplayer board and word game collection built with Flutter, Riverpod, and GoRouter for **Android** and **Web**.
 
----
+## Games Included
 
-## Features
+1. **Tic-Tac-Toe** — Classic 3×3 grid with normal/hard Notebook AI, pass-and-play, and LAN play.
+2. **SOS** — Score S-O-S sequences on configurable grids (4×4, 5×5, 6×6) with optional bonus turns.
+3. **Dots and Boxes** — Claim edges and complete boxes on 3×3, 4×4, or 5×5 box grids.
+4. **Hangman** — Category word guessing (or custom secret words in multiplayer) with strict host privacy for the secret word.
+5. **Name, Place, Animal, Thing (NPAT)** — Multi-round timed word game with answer review, disputes, and server-authoritative round timers in LAN mode.
+6. **Battleship** — Classic naval strategy on 8×8 or 10×10 grids with secret fleet placement and host-enforced fleet isolation.
 
-### Six Classic Notebook Games
-1. **Tic-Tac-Toe** — 3×3 board, win line detection, draw detection, session tally, Minimax AI, Pass & Play, and Online Multiplayer.
-2. **SOS** — Configurable grid (3×3 to 6×6), S/O placement, multi-directional SOS detection, configurable extra-turn rule, smart AI, Pass & Play, and Online Multiplayer.
-3. **Dots & Boxes** — Configurable grid (3×3 to 5×5 boxes), box claiming, bonus turns, chain-aware AI, Pass & Play, and Online Multiplayer.
-4. **Hangman** — Six age-appropriate word categories, custom Friend Challenge mode (word hidden server-side in online play), hand-drawn gallows painter, physical + on-screen keyboard.
-5. **Name, Place, Animal, Thing** — Configurable timed rounds, random non-repeating letter selection, validation, unique/shared scoring, manual Dispute Review phase, and Solo AI / Pass & Play / Online Multiplayer.
-6. **Battleship** — 8×8 Quick or 10×10 Classic fleet setup, rotate/randomize placement, strictly hidden opponent fleets (`roomSecrets`), hit/miss/sunk detection, Hunt & Target AI, Pass & Play, and Online Multiplayer.
+## Architecture & Platform Support
 
-### Platform & Social Features
-- **Nostalgic Notebook Design System**: Ruled paper backgrounds, sketch borders, fountain-pen typography, Light ("Loose-Leaf") & Dark ("Midnight") themes, pen/paper SFX, haptics, and Reduced Motion support.
-- **Authentication & Profiles**: Email/Password, Password Reset, Google Sign-In, Guest Mode, custom avatar upload via Firebase Storage, XP/Levels, Achievements, Daily Challenges, and Match History.
-- **Social & Safety**: Friends list with live online presence, friend search by username or `NB-` code, friend requests, room invites, in-game chat with server-side rate limiting, reporting, and blocking.
-- **Authoritative Multiplayer**: Cloud Functions validate turns, move legality, ship placements, Hangman words, and match scoring inside atomic RTDB/Firestore transactions; RTDB `.info/connected` + `onDisconnect()` handle disconnects and reconnects.
-- **Leaderboards**: Global and Friends rankings overall and per game.
+### Offline-First Core & Storage
+- **No Internet Multiplayer**: Core gameplay, profiles, and match history work completely offline without requiring an internet server or cloud account. Firebase dependencies remain in the repository, disabled by default.
+- **Platform-Separated Persistence**:
+  - **Android (and IO platforms)**: Local player profiles and match history are stored in SQLite via `SqfliteProfileStore` (`sqflite`).
+  - **Web**: SQLite (`sqflite`) is excluded via conditional imports; browser-compatible storage uses `PrefsProfileStore` (`shared_preferences`).
+- **Match History**: Completed matches across Solo vs AI, Pass-and-Play, LAN Host, and LAN Client modes record game title, result, opponent names, mode, timestamp, and scores (when applicable) with duplicate-recording prevention.
 
----
+### Multiplayer & Networking
+- **Android LAN Hosting**: Android devices can host authoritative local Wi-Fi / hotspot rooms using `LanHostServer` (`dart:io` `HttpServer` + WebSockets on default port `4567`) and `LanRoomManager`.
+  - Features host/client seat-token identity validation, persistent guest IDs for seat recovery, a 90-second disconnect reconnection grace period, automatic cleanup of expired/idle rooms, and privacy-filtered state snapshots for Battleship and Hangman.
+  - Hosts share rooms via an in-app QR code, manual IP/port/room-code badges, and **Copy Invite Data** (`LanQrPayload` JSON containing only host IP, port, room code, and game type — no secrets or tokens).
+- **Web Support**:
+  - Web supports all six games in Solo vs AI and local Pass-and-Play, responsive layouts across narrow mobile and wide desktop viewports, and browser-compatible profiles/match history.
+  - Because browsers cannot bind a `dart:io` `HttpServer`, LAN room hosting is hidden/disabled on Web with guidance explaining that hosting requires the Android app.
+  - Web clients can attempt WebSocket connections to compatible endpoints using manual entry or **Paste Invite Data**.
 
-## Architecture
+## Getting Started
 
-Clean Architecture with feature-based modularization:
-- `lib/core/` — Config, Firebase bootstrap, Notebook theme & painters, GoRouter, audio/haptics feedback service, responsive navigation scaffold.
-- `lib/features/auth/` — Auth domain, Firebase Auth + Google Sign-In + Guest repository, Auth UI.
-- `lib/features/profile/` — Profile, stats, achievements, daily challenges, avatar upload, settings.
-- `lib/features/dashboard/` — Home hub, search, category filters, featured game, continue playing, friends online, daily challenges, leaderboard preview.
-- `lib/features/games/` — Shared lobby/rules/tutorials/match shell + 6 independent game engines (`domain/`) and UIs (`presentation/`).
-- `lib/features/multiplayer/` — RTDB live room sync, presence, matchmaking queue, waiting room, in-game chat.
-- `lib/features/social/` & `lib/features/leaderboards/` — Friends, invites, notifications, reporting/blocking, rankings.
-- `functions/` — TypeScript Cloud Functions & authoritative validators.
+### Prerequisites
+- Flutter SDK (with Android SDK for APK builds and Chrome/Web tooling for Web builds)
 
-See [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md), [docs/IMPLEMENTATION_CHECKLIST.md](docs/IMPLEMENTATION_CHECKLIST.md), and [docs/FIREBASE_SETUP_AND_DEPLOY.md](docs/FIREBASE_SETUP_AND_DEPLOY.md) for detailed schemas, milestone tracking, and deployment instructions.
-
----
-
-## Quick Start
-
-### 1. Install Dependencies
+### Install Dependencies
 ```bash
 flutter pub get
-cd functions && npm install && cd ..
 ```
 
-### 2. Run Locally (Local & AI Modes Without Firebase Config)
+### Run on Android
+```bash
+flutter run
+```
+
+### Run on Web
 ```bash
 flutter run -d chrome
 ```
-If Firebase is not configured yet, the Welcome screen allows launching directly into **Local & AI Games** (`Solo vs AI` and `Pass & Play`).
 
-### 3. Run Locally with Firebase Emulator Suite (Full Online Multiplayer)
+### Run Static Analysis & Tests
 ```bash
-# Terminal 1
-cd functions && npm run build && cd ..
-firebase emulators:start
-
-# Terminal 2 (Web)
-flutter run -d chrome --dart-define=USE_FIREBASE_EMULATOR=true
+flutter analyze
+flutter test -j 1
 ```
 
----
-
-## Running Tests & Builds
-
+### Build Releases
 ```bash
-# Static analysis
-flutter analyze
-
-# All Flutter unit & widget tests (game engines, auth, responsive nav, settings, multiplayer)
-flutter test
-
-# Cloud Functions TypeScript build & authoritative validator tests
-cd functions && npm test
-
-# Production Web build
+flutter build apk
 flutter build web
 ```
 
----
+## Current Limitations
 
-## External Configuration Checklist
-Before deploying to a live Firebase project, provide/configure:
-1. Run `flutterfire configure` (or pass `--dart-define=FIREBASE_*` keys).
-2. Enable Email/Password, Google, and Anonymous providers in Firebase Authentication.
-3. Add Web Google Sign-In client ID meta tag in `web/index.html` and Android SHA fingerprints in Firebase Console.
-4. Optionally provide `--dart-define=APP_CHECK_WEB_KEY=<reCAPTCHA-key>` for Web App Check.
-5. For Android release builds on Windows, install Android SDK `cmdline-tools` and accept licenses via `flutter doctor --android-licenses`.
+- **No Internet Matchmaking**: Multiplayer is local-device (Pass-and-Play) and local-network (Android LAN) only; internet multiplayer is not implemented.
+- **No Web Room Hosting**: A browser tab cannot act as an authoritative LAN `HttpServer`; an Android host is required to create a LAN room.
+- **Browser WebSocket Mixed-Content Rules**: When the Web app is served over `https://`, browsers block connections to plain `ws://` LAN endpoints. Joining over Web requires either an `http://` (e.g., `http://localhost`) context or a `wss://` proxy/certificate setup trusted by the browser.
+- **No Web Camera QR Scanner**: Camera-based QR scanning targets mobile devices; browser users join by typing room details or using **Paste Invite Data**.

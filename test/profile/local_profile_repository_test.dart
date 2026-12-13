@@ -8,6 +8,8 @@ import 'package:the_notebook_club/core/services/feedback_service.dart';
 import 'package:the_notebook_club/core/theme/notebook_theme.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_repository.dart';
 import 'package:the_notebook_club/features/profile/data/local_profile_store.dart';
+import 'package:the_notebook_club/features/profile/data/local_profile_store_io.dart'
+    show SqfliteProfileStore;
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_screen.dart';

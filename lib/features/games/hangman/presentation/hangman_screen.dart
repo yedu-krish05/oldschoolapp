@@ -59,21 +59,27 @@ class HangmanBoard extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      NotebookBadge(
-                        label: state.category,
-                        color: colors.accentPurple,
-                      ),
-                      NotebookBadge(
-                        label:
-                            'Attempts left: ${state.remainingAttempts}/${state.maxWrongGuesses}',
-                        color: state.remainingAttempts <= 2
-                            ? colors.accentCoral
-                            : colors.accentGreen,
-                      ),
-                    ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        NotebookBadge(
+                          label: state.category,
+                          color: colors.accentPurple,
+                        ),
+                        NotebookBadge(
+                          label:
+                              'Attempts left: ${state.remainingAttempts}/${state.maxWrongGuesses}',
+                          color: state.remainingAttempts <= 2
+                              ? colors.accentCoral
+                              : colors.accentGreen,
+                        ),
+                      ],
+                    ),
                   ),
                   if (state.hint != null) ...[
                     const SizedBox(height: 8),

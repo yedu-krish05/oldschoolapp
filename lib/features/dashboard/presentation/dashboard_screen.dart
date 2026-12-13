@@ -8,6 +8,7 @@ import 'package:the_notebook_club/core/widgets/notebook_widgets.dart';
 import 'package:the_notebook_club/features/auth/presentation/auth_controller.dart';
 import 'package:the_notebook_club/features/games/shared/domain/game_types.dart';
 import 'package:the_notebook_club/features/leaderboards/data/leaderboard_repository.dart';
+import 'package:the_notebook_club/features/multiplayer/presentation/lan_providers.dart';
 import 'package:the_notebook_club/features/profile/data/profile_repository.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
@@ -45,6 +46,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final notifications =
         ref.watch(notificationsProvider).valueOrNull ?? const [];
     final unreadNotifs = notifications.where((n) => !n.read).length;
+    final isWeb = ref.watch(isWebPlatformProvider);
 
     final displayName =
         profile?.username ?? authUser?.displayName ?? 'Notebook Guest';
@@ -219,7 +221,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Host or join a game over the same Wi-Fi or mobile hotspot — no internet required.',
+                      isWeb
+                          ? 'Join a game hosted on the same Wi-Fi. Hosting a local Wi-Fi server requires the Android app.'
+                          : 'Host or join a game over the same Wi-Fi or mobile hotspot — no internet required.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 12),
@@ -227,16 +231,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        InkButton(
-                          label: 'Create Room',
-                          icon: Icons.add_box_outlined,
-                          color: colors.accentGreen,
-                          onPressed: () => context.push('/lan/create'),
-                        ),
+                        if (!isWeb)
+                          InkButton(
+                            label: 'Create Room',
+                            icon: Icons.add_box_outlined,
+                            color: colors.accentGreen,
+                            onPressed: () => context.push('/lan/create'),
+                          ),
                         InkButton(
                           label: 'Join Room',
                           icon: Icons.qr_code_scanner_rounded,
-                          outlined: true,
+                          outlined: !isWeb,
                           color: colors.accentBlue,
                           onPressed: () => context.push('/lan/join'),
                         ),

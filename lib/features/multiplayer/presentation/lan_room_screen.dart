@@ -506,12 +506,54 @@ class _LanRoomScreenState extends ConsumerState<LanRoomScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  TextButton.icon(
-                    onPressed: () => ref
-                        .read(lanSessionProvider.notifier)
-                        .refreshHostAddresses(),
-                    icon: const Icon(Icons.refresh_rounded, size: 17),
-                    label: const Text('Refresh Wi-Fi / Hotspot IP'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => ref
+                            .read(lanSessionProvider.notifier)
+                            .refreshHostAddresses(),
+                        icon: const Icon(Icons.refresh_rounded, size: 17),
+                        label: const Text('Refresh Wi-Fi / Hotspot IP'),
+                      ),
+                      if (qrPayload != null)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            try {
+                              await Clipboard.setData(
+                                ClipboardData(text: qrPayload.encode()),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Invite data copied! Share it with players joining without a camera.',
+                                      ),
+                                    ),
+                                  );
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Could not copy invite data: $e',
+                                      ),
+                                    ),
+                                  );
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.copy_rounded, size: 17),
+                          label: const Text('Copy Invite Data'),
+                        ),
+                    ],
                   ),
                 ],
               ),

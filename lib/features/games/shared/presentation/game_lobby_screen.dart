@@ -8,6 +8,7 @@ import 'package:the_notebook_club/core/widgets/notebook_widgets.dart';
 import 'package:the_notebook_club/features/auth/presentation/auth_controller.dart';
 import 'package:the_notebook_club/features/games/hangman/domain/hangman_engine.dart';
 import 'package:the_notebook_club/features/games/shared/domain/game_types.dart';
+import 'package:the_notebook_club/features/multiplayer/presentation/lan_providers.dart';
 
 /// Shared Lobby screen for any of the 6 games: pick local modes, configure
 /// game rules, view rules/tutorials, or start/join online multiplayer rooms.
@@ -39,6 +40,7 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
     final fb = ref.watch(firebaseStatusProvider);
     final user = ref.watch(authStateProvider).valueOrNull;
     final onlineReady = fb.initialized && user != null;
+    final isWeb = ref.watch(isWebPlatformProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -156,22 +158,33 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
                 // Local Wi-Fi / Hotspot Multiplayer (LAN)
                 const NotebookSectionHeader(title: 'Local Wi-Fi Multiplayer'),
                 const SizedBox(height: 10),
+                if (isWeb) ...[
+                  SketchCard(
+                    backgroundColor: colors.paperAlt,
+                    child: Text(
+                      'Hosting a local Wi-Fi server requires the Android application. On Web, you can still join an Android-hosted room or play local games.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    InkButton(
-                      label: 'Host LAN Room',
-                      icon: Icons.wifi_tethering_rounded,
-                      color: colors.accentGreen,
-                      onPressed: () => context.push(
-                        '/lan/create?gameId=${widget.gameType.id}',
+                    if (!isWeb)
+                      InkButton(
+                        label: 'Host LAN Room',
+                        icon: Icons.wifi_tethering_rounded,
+                        color: colors.accentGreen,
+                        onPressed: () => context.push(
+                          '/lan/create?gameId=${widget.gameType.id}',
+                        ),
                       ),
-                    ),
                     InkButton(
                       label: 'Join LAN Room',
                       icon: Icons.qr_code_scanner_rounded,
-                      outlined: true,
+                      outlined: !isWeb,
                       color: colors.accentBlue,
                       onPressed: () => context.push('/lan/join'),
                     ),
@@ -368,8 +381,8 @@ class _GameLobbyScreenState extends ConsumerState<GameLobbyScreen> {
             const SizedBox(height: 6),
             SegmentedButton<int>(
               segments: const [
-                ButtonSegment(value: 8, label: Text('8×8 Quick (4 ships)')),
-                ButtonSegment(value: 10, label: Text('10×10 Classic (5 ships)')),
+                ButtonSegment(value: 8, label: Text('8×8 (4 ships)')),
+                ButtonSegment(value: 10, label: Text('10×10 (5 ships)')),
               ],
               selected: {_battleshipSize},
               onSelectionChanged: (v) =>
