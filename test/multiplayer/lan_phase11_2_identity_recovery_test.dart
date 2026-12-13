@@ -99,6 +99,11 @@ void main() {
       final persistedId = guestCtrl1.state.myPlayerId!;
       expect(joinedSnap.players[persistedId]?.seatIndex, 1);
 
+      await guestCtrl1.setReady(true);
+      await rawClient1.roomStream.firstWhere(
+        (r) => r?.players[persistedId]?.ready == true,
+      );
+      server.setHostReady(roomId: room.roomId, hostPlayerId: 'host-1', ready: true);
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await Future<void>.delayed(const Duration(milliseconds: 40));
       server.submitHostMove(
@@ -205,6 +210,12 @@ void main() {
       );
       final bobId = bobCtrl.state.myPlayerId!;
 
+      server.roomManager.setPlayerReady(
+        roomId: room.roomId,
+        playerId: bobId,
+        ready: true,
+      );
+      server.setHostReady(roomId: room.roomId, hostPlayerId: 'host-1', ready: true);
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await Future<void>.delayed(const Duration(milliseconds: 40));
 
@@ -266,6 +277,11 @@ void main() {
         playerId: 'bob-2',
         clientToken: 'bob-secret-2',
       );
+      await bobSocket.setReady(true);
+      await bobSocket.roomStream.firstWhere(
+        (r) => r?.players['bob-2']?.ready == true,
+      );
+      server.setHostReady(roomId: room2.roomId, hostPlayerId: 'host-2', ready: true);
       server.startHostedGame(roomId: room2.roomId, hostPlayerId: 'host-2');
       await Future<void>.delayed(const Duration(milliseconds: 40));
       await bobSocket.disconnect(clearTarget: false);
@@ -327,6 +343,16 @@ void main() {
         );
         final guestId = ctrl1.state.myPlayerId!;
 
+        server.roomManager.setPlayerReady(
+          roomId: room.roomId,
+          playerId: guestId,
+          ready: true,
+        );
+        server.setHostReady(
+          roomId: room.roomId,
+          hostPlayerId: 'host-${game.id}',
+          ready: true,
+        );
         server.startHostedGame(
           roomId: room.roomId,
           hostPlayerId: 'host-${game.id}',
@@ -429,6 +455,15 @@ void main() {
           port: port!,
           roomCode: 'UIEXP1',
           username: 'Sam',
+        );
+        server.setHostReady(
+          roomId: room.roomId,
+          hostPlayerId: 'host-ui',
+          ready: true,
+        );
+        await ctrl1.setReady(true);
+        await rawClient.roomStream.firstWhere(
+          (r) => r != null && r.players.values.every((p) => p.ready),
         );
         server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-ui');
         await Future<void>.delayed(const Duration(milliseconds: 30));

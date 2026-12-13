@@ -359,7 +359,7 @@ void main() {
         // Signed-in on Spark: the social repo is null (Cloud Functions off),
         // so the screen renders its unavailable state instead of
         // force-unwrapping the provider or querying denied collections.
-        expect(find.text('Club Social Unavailable'), findsOneWidget);
+        expect(find.text('Old School Social Unavailable'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -528,5 +528,79 @@ void main() {
         }
       },
     );
+
+    test(
+        'Phase 17.1 rules gate remote config writes to validated administrators only',
+        () {
+      final rules = File('firestore.rules').readAsStringSync();
+
+      String snippetFrom(String marker, int length) {
+        final idx = rules.indexOf(marker);
+        expect(idx, isNot(-1), reason: 'Missing rule fragment: $marker');
+        return rules.substring(idx, (idx + length).clamp(0, rules.length));
+      }
+
+      // Administrator authorization derives solely from the admins roster
+      // document; no client-supplied boolean is trusted.
+      expect(rules, contains('function isAdmin()'));
+      expect(
+        rules,
+        contains(
+          r'exists(/databases/$(database)/documents/admins/$(request.auth.uid))',
+        ),
+      );
+
+      // Public read of the non-sensitive remote config; admin-only,
+      // fully validated writes; deletion denied. Unauthenticated and
+      // non-admin authenticated writes therefore fail authorization.
+      final appConfig = snippetFrom('match /appConfig/remote', 500);
+      expect(appConfig, contains('allow read: if true;'));
+      expect(appConfig, contains('allow create, update: if isAdmin()'));
+      expect(appConfig, contains('allow delete: if false;'));
+      expect(rules, contains('data.schemaVersion == 1'));
+      expect(rules, contains('data.maintenanceEnabled is bool'));
+      expect(rules, contains('data.maintenanceMessage.size() <= 300'));
+      expect(rules, contains('data.maintenanceReturnAt == null'));
+      expect(rules, contains('data.latestVersionCode is int'));
+      expect(
+        rules,
+        contains('data.minSupportedVersionCode <= data.latestVersionCode'),
+      );
+      expect(rules, contains('data.policyExpiresAt is timestamp'));
+      expect(rules, contains("val.matches('^https://[A-Za-z0-9]"));
+      expect(rules, contains('data.apkUrl'));
+      expect(rules, contains('data.updatedAt == request.time'));
+      expect(rules, contains('data.updatedBy == request.auth.uid'));
+
+      // Release notes: public read, admin-only writes, doc-id binding,
+      // bounded note list/strings, admin-only delete.
+      final notes = snippetFrom('match /releaseNotes/{versionCode}', 400);
+      expect(notes, contains('allow read: if true;'));
+      expect(notes, contains('allow create, update: if isAdmin()'));
+      expect(notes, contains('allow delete: if isAdmin();'));
+      expect(rules, contains('data.versionCode == versionCode'));
+      expect(rules, contains('data.notes.size() <= 20'));
+      expect(rules, contains('isValidNoteAt(data.notes, 19)'));
+      expect(rules, contains('notes[idx].size() <= 200'));
+      expect(rules, contains('data.releaseDate is timestamp'));
+      expect(rules, contains('data.versionName'));
+
+      // Admin roster: own-document read only; every client write denied.
+      final admins = snippetFrom('match /admins/{uid}', 200);
+      expect(admins, contains('allow read: if isOwner(uid);'));
+      expect(admins, contains('allow write: if false;'));
+
+      // New blocks precede the catch-all deny, and pre-existing owner-scoped
+      // protections remain intact.
+      final catchAll = rules.indexOf('match /{document=**}');
+      expect(rules.indexOf('match /appConfig/remote'), lessThan(catchAll));
+      expect(rules.indexOf('match /admins/{uid}'), lessThan(catchAll));
+      expect(rules, contains('match /users/{uid}'));
+      expect(rules, contains('match /profiles/{profileId}'));
+      expect(rules, contains('match /matches/{matchId}'));
+      expect(rules, contains('match /statistics/{statisticsId}'));
+      expect(rules, contains('match /achievements/{achievementId}'));
+      expect(rules, contains("'first_ink'"));
+    });
   });
 }

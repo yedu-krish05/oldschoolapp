@@ -408,7 +408,7 @@ class _BattleshipLocalScreenState extends ConsumerState<BattleshipLocalScreen>
       recordCompletedMatchOnce(
         gameType: GameType.battleship,
         mode: widget.mode,
-        opponentName: _vsAi ? 'Notebook AI' : 'Player 2',
+        opponentName: _vsAi ? 'Old School AI' : 'Player 2',
         isWin: state.winnerIndex == 0,
         isDraw: false,
         myScore: myHits,
@@ -499,7 +499,7 @@ class _BattleshipLocalScreenState extends ConsumerState<BattleshipLocalScreen>
   Widget build(BuildContext context) {
     final colors = context.notebookColors;
     final p1 = _vsAi ? 'You' : 'Player 1';
-    final p2 = _vsAi ? 'Notebook AI' : 'Player 2';
+    final p2 = _vsAi ? 'Old School AI' : 'Player 2';
 
     if (_passCurtain && !_vsAi) {
       final nextPlayer = _state.currentPlayerIndex == 0 ? p1 : p2;

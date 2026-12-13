@@ -31,7 +31,7 @@ class _LeaderboardsScreenState extends ConsumerState<LeaderboardsScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Club Leaderboards')),
+      appBar: AppBar(title: const Text('Old School Leaderboards')),
       body: Column(
         children: [
           Padding(

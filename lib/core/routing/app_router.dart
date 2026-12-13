@@ -24,30 +24,30 @@ import 'package:the_notebook_club/features/multiplayer/presentation/online_launc
 import 'package:the_notebook_club/features/multiplayer/presentation/online_room_screen.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_screen.dart';
 import 'package:the_notebook_club/features/profile/presentation/settings_screen.dart';
+import 'package:the_notebook_club/features/remote_config/presentation/release_notes_screen.dart';
 import 'package:the_notebook_club/features/social/presentation/social_screen.dart';
 
 final firebaseStatusProvider = Provider<FirebaseBootstrapResult>(
-  (ref) => const FirebaseBootstrapResult(initialized: false, usingEmulator: false),
+  (ref) =>
+      const FirebaseBootstrapResult(initialized: false, usingEmulator: false),
 );
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/home',
     routes: [
-      GoRoute(
-        path: '/auth',
-        builder: (context, state) => const AuthScreen(),
-      ),
+      GoRoute(path: '/auth', builder: (context, state) => const AuthScreen()),
       GoRoute(
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
       ),
+      GoRoute(
+        path: '/updates/release-notes',
+        builder: (context, state) => const ReleaseNotesScreen(),
+      ),
       ShellRoute(
         builder: (context, state, child) {
-          return ResponsiveScaffold(
-            currentPath: state.uri.path,
-            child: child,
-          );
+          return ResponsiveScaffold(currentPath: state.uri.path, child: child);
         },
         routes: [
           GoRoute(
@@ -169,9 +169,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/join-room',
         builder: (context, state) {
-          return JoinRoomScreen(
-            initialCode: state.uri.queryParameters['code'],
-          );
+          return JoinRoomScreen(initialCode: state.uri.queryParameters['code']);
         },
       ),
       GoRoute(
@@ -179,8 +177,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final rawGame = state.uri.queryParameters['gameId'];
           return LanCreateRoomScreen(
-            initialGameType:
-                rawGame != null ? GameType.fromId(rawGame) : null,
+            initialGameType: rawGame != null ? GameType.fromId(rawGame) : null,
           );
         },
       ),

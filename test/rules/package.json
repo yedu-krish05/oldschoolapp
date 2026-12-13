@@ -1,0 +1,14 @@
+{
+  "name": "the-notebook-club-rules-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Local Firestore security-rules emulator tests (development only; not shipped with the app).",
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore \"node --test firestore.rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.0"
+  }
+}

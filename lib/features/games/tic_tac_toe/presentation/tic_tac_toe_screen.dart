@@ -161,7 +161,7 @@ class _TicTacToeLocalScreenState extends ConsumerState<TicTacToeLocalScreen>
       recordCompletedMatchOnce(
         gameType: GameType.ticTacToe,
         mode: widget.mode,
-        opponentName: _vsAi ? 'Notebook AI' : 'Player 2',
+        opponentName: _vsAi ? 'Old School AI' : 'Player 2',
         isWin: isWin,
         isDraw: isDraw,
         myScore: isWin ? 1 : 0,
@@ -223,14 +223,14 @@ class _TicTacToeLocalScreenState extends ConsumerState<TicTacToeLocalScreen>
   Widget build(BuildContext context) {
     final colors = context.notebookColors;
     final p1Name = _vsAi ? 'You (X)' : 'Player 1 (X)';
-    final p2Name = _vsAi ? 'Notebook AI (O)' : 'Player 2 (O)';
+    final p2Name = _vsAi ? 'Old School AI (O)' : 'Player 2 (O)';
 
     final turnLabel = _state.isGameOver
         ? (_state.isDraw
             ? "It's a Draw!"
             : '${_state.winnerIndex == 0 ? p1Name : p2Name} Wins!')
         : (_aiThinking
-            ? 'Notebook AI is thinking...'
+            ? 'Old School AI is thinking...'
             : "${_state.currentPlayerIndex == 0 ? p1Name : p2Name}'s Turn");
 
     final turnAccent = _state.isGameOver

@@ -34,7 +34,7 @@ class ProfileScreen extends ConsumerWidget {
       slivers: [
         SliverAppBar(
           floating: true,
-          title: const Text('Notebook Profile'),
+          title: const Text('Old School Profile'),
           actions: [
             if (!useCloud)
               IconButton(
@@ -436,7 +436,7 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Edit Notebook Profile'),
+      title: const Text('Edit Old School Profile'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

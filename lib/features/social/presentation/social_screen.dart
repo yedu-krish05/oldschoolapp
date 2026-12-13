@@ -98,13 +98,13 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
 
     if (user == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Club Social')),
+        appBar: AppBar(title: const Text('Old School Social')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: EmptyNotebookState(
               icon: Icons.people_outline_rounded,
-              title: 'Sign in for Club Social',
+              title: 'Sign in for Old School Social',
               subtitle:
                   'Add friends, view online status, send room invites, and chat.',
               action: InkButton(
@@ -126,13 +126,13 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
       // Cloud Functions off). Show an unavailable state instead of
       // force-unwrapping the provider or querying denied collections.
       return Scaffold(
-        appBar: AppBar(title: const Text('Club Social')),
+        appBar: AppBar(title: const Text('Old School Social')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: EmptyNotebookState(
               icon: Icons.people_outline_rounded,
-              title: 'Club Social Unavailable',
+              title: 'Old School Social Unavailable',
               subtitle:
                   'Online friends, invites, and chat are disabled in this '
                   'offline-first Spark build. Play Solo vs AI, Pass & Play, '
@@ -156,7 +156,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Club Social'),
+          title: const Text('Old School Social'),
           bottom: TabBar(
             tabs: [
               Tab(text: 'Friends (${friends.length})'),

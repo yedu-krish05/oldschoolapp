@@ -205,7 +205,7 @@ class _SosLocalScreenState extends ConsumerState<SosLocalScreen>
       recordCompletedMatchOnce(
         gameType: GameType.sos,
         mode: widget.mode,
-        opponentName: _vsAi ? 'Notebook AI' : 'Player 2',
+        opponentName: _vsAi ? 'Old School AI' : 'Player 2',
         isWin: isWin,
         isDraw: isDraw,
         myScore: _state.scores[0],
@@ -269,14 +269,14 @@ class _SosLocalScreenState extends ConsumerState<SosLocalScreen>
   Widget build(BuildContext context) {
     final colors = context.notebookColors;
     final p1 = _vsAi ? 'You' : 'Player 1';
-    final p2 = _vsAi ? 'Notebook AI' : 'Player 2';
+    final p2 = _vsAi ? 'Old School AI' : 'Player 2';
 
     final turnLabel = _state.isGameOver
         ? (_state.isDraw
             ? 'Draw! ${_state.scores[0]} – ${_state.scores[1]}'
             : '${_state.winnerIndex == 0 ? p1 : p2} Wins!')
         : (_aiThinking
-            ? 'Notebook AI is scanning for SOS...'
+            ? 'Old School AI is scanning for SOS...'
             : "${_state.currentPlayerIndex == 0 ? p1 : p2}'s Turn");
 
     final accent = _state.isGameOver

@@ -389,7 +389,10 @@ class _LanRoomScreenState extends ConsumerState<LanRoomScreen> {
     final amReady = me?.ready ?? false;
     final connectedCount =
         snap.players.values.where((p) => p.connected).length;
-    final canStart = session.isHost && connectedCount >= 2;
+    final canStart =
+        session.isHost &&
+        connectedCount >= 2 &&
+        snap.players.values.every((p) => p.ready && p.connected);
     final qrPayload = session.qrPayload;
 
     return SingleChildScrollView(
@@ -663,7 +666,7 @@ class _LanRoomScreenState extends ConsumerState<LanRoomScreen> {
                 if (session.isHost && !canStart) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Start Game unlocks once at least 2 players are connected.',
+                    'Start Game unlocks once every player is Ready.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),

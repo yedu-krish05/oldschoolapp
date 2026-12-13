@@ -50,6 +50,11 @@ void main() {
         username: 'Bob',
         playerId: 'guest-1',
       );
+      server.setHostReady(roomId: room.roomId, hostPlayerId: 'host-1', ready: true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
+      );
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await guest.roomStream.firstWhere((r) => r?.status == LanRoomStatus.playing);
 
@@ -115,6 +120,11 @@ void main() {
         username: 'Bob',
         playerId: 'guest-bob',
         clientToken: 'bob-secret',
+      );
+      server.setHostReady(roomId: room.roomId, hostPlayerId: 'host-1', ready: true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
       );
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await guest.roomStream.firstWhere((r) => r?.status == LanRoomStatus.playing);
@@ -204,6 +214,11 @@ void main() {
         username: 'Bob',
         playerId: 'guest-1',
         clientToken: 'guest-secret',
+      );
+      await hostCtrl.setReady(true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
       );
       await hostCtrl.startGame();
 
@@ -309,6 +324,11 @@ void main() {
         username: 'Bob',
         playerId: 'g-sos',
       );
+      await hostCtrl.setReady(true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
+      );
       await hostCtrl.startGame();
       for (var i = 0; i < 9; i++) {
         if (i.isEven) {
@@ -336,6 +356,11 @@ void main() {
         roomCode: snap.roomCode,
         username: 'Bob',
         playerId: 'g-dab',
+      );
+      await hostCtrl.setReady(true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
       );
       await hostCtrl.startGame();
       final edges = <Map<String, dynamic>>[
@@ -373,6 +398,11 @@ void main() {
         username: 'Bob',
         playerId: 'g-hm',
       );
+      await hostCtrl.setReady(true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
+      );
       await hostCtrl.startGame();
       await hostCtrl.submitMove({'word': 'PEN'});
       for (final wrong in ['A', 'B', 'C', 'D', 'F', 'G']) {
@@ -397,6 +427,11 @@ void main() {
         roomCode: snap.roomCode,
         username: 'Bob',
         playerId: 'g-npat',
+      );
+      await hostCtrl.setReady(true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
       );
       await hostCtrl.startGame();
       final letter = hostCtrl.state.snapshot!.gameState['currentLetter'] as String;
@@ -431,6 +466,11 @@ void main() {
         roomCode: snap.roomCode,
         username: 'Bob',
         playerId: 'g-bs',
+      );
+      await hostCtrl.setReady(true);
+      await guest.setReady(true);
+      await guest.roomStream.firstWhere(
+        (r) => r != null && r.players.values.every((p) => p.ready),
       );
       await hostCtrl.startGame();
       final hostFleet = BattleshipEngine.generateRandomFleet(8);

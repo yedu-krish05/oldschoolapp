@@ -76,6 +76,13 @@ class ProfileBootstrapNotifier extends StateNotifier<ProfileBootstrapState> {
       return false;
     }
 
+    if (user.requiresEmailVerification) {
+      // Defer cloud profile bootstrap until the email is verified. The
+      // auth-state listener re-invokes this once verification succeeds.
+      // Deliberately no reset(): keep _activeUser for the later retry.
+      return false;
+    }
+
     if (!forceRetry &&
         state.uid == user.uid &&
         (state.status == ProfileBootstrapStatus.ready ||
@@ -141,18 +148,40 @@ final profileBootstrapProvider =
 
     // Ensure restored authenticated sessions retry/complete idempotent profile setup
     // without blocking navigation or signing out if Firestore is unavailable.
+    String? verificationRefreshUid;
+
+    // A restored unverified session carries a stale emailVerified=false.
+    // Reload once per uid so a link clicked while the app was closed
+    // takes effect without user interaction (and without looping: the
+    // refreshed emission is still unverified, but the guard blocks a
+    // second reload; the verify screen's button remains available).
+    void maybeRefreshVerification(AppUser user) {
+      if (!user.requiresEmailVerification) return;
+      if (verificationRefreshUid == user.uid) return;
+      verificationRefreshUid = user.uid;
+      unawaited(
+        ref
+            .read(authRepositoryProvider)
+            .refreshCurrentUser()
+            .catchError((_) => null),
+      );
+    }
+
     final initialUser = ref.read(authStateProvider).valueOrNull;
     if (initialUser != null) {
+      maybeRefreshVerification(initialUser);
       unawaited(Future.microtask(() => notifier.ensureInitializedForUser(initialUser)));
     }
     ref.listen<AsyncValue<AppUser?>>(authStateProvider, (prev, next) {
       final user = next.valueOrNull;
       if (user == null) {
         if (next.hasValue) {
+          verificationRefreshUid = null;
           notifier.reset();
         }
         return;
       }
+      maybeRefreshVerification(user);
       unawaited(notifier.ensureInitializedForUser(user));
     });
 
@@ -289,6 +318,50 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
     }
   }
 
+  Future<bool> sendEmailVerification() async {
+    state = const AsyncLoading();
+    try {
+      await _repo.sendEmailVerification();
+      if (mounted) state = const AsyncData(null);
+      return true;
+    } catch (e, st) {
+      if (mounted) {
+        state = AsyncError(
+          _friendlyAuthError(e, isSendingVerification: true),
+          st,
+        );
+      }
+      return false;
+    }
+  }
+
+  /// Reloads the signed-in user so a just-clicked verification link takes
+  /// effect, emitting the refreshed user through the auth stream.
+  /// Returns true when no verification is required anymore. With
+  /// [silent] (app-resume path) failures never surface as errors and
+  /// no reload is attempted when verification is not required.
+  Future<bool> refreshEmailVerification({bool silent = false}) async {
+    final current = _repo.currentUser;
+    if (current == null) return true;
+    // Silent (resume) path: skip the reload entirely when verification
+    // is not required. Explicit "Check Again" always reloads — the
+    // cached emailVerified flag is stale until reload() runs.
+    if (silent && !current.requiresEmailVerification) return true;
+    try {
+      final refreshed = await _repo.refreshCurrentUser();
+      if (mounted && !silent) state = const AsyncData(null);
+      return refreshed != null && !refreshed.requiresEmailVerification;
+    } catch (e, st) {
+      if (mounted && !silent) {
+        state = AsyncError(
+          _friendlyAuthError(e, isSendingVerification: true),
+          st,
+        );
+      }
+      return false;
+    }
+  }
+
   Future<void> signOut() async {
     state = const AsyncLoading();
     try {
@@ -299,7 +372,11 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
     }
   }
 
-  static String _friendlyAuthError(Object error, {bool isLinking = false}) {
+  static String _friendlyAuthError(
+    Object error, {
+    bool isLinking = false,
+    bool isSendingVerification = false,
+  }) {
     if (error is FirebaseAuthException) {
       switch (error.code) {
         case 'invalid-email':
@@ -325,6 +402,14 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
           return 'Network unavailable. Check your internet connection and try again.';
         case 'too-many-requests':
           return 'Too many authentication attempts. Wait a moment and try again.';
+        case 'user-disabled':
+          return 'This account has been disabled. Contact support if you believe this is an error.';
+        case 'quota-exceeded':
+          return 'Verification email limit reached for today. Please try again later.';
+        case 'expired-action-code':
+          return 'That verification link has expired. Request a new one.';
+        case 'invalid-action-code':
+          return 'That verification link is invalid. Request a new one.';
         case 'operation-not-allowed':
         case 'internal-error':
         case 'app-not-authorized':
@@ -332,6 +417,9 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
         case 'cancelled':
           return 'Sign-in cancelled.';
         default:
+          if (isSendingVerification) {
+            return 'Could not send the verification email. Please try again.';
+          }
           return isLinking
               ? 'Could not upgrade guest account right now. Please try again.'
               : 'Authentication could not be completed. Please try again.';

@@ -40,6 +40,7 @@ class _InMemoryFirestore extends Fake implements FirebaseFirestore {
   final List<String> writtenPaths = [];
   bool throwUnavailableOnWrite = false;
   bool throwUnavailableOnRead = false;
+  bool throwPermissionDeniedOnWrite = false;
   Completer<void>? readGate;
   VoidCallback? onFirstRead;
 
@@ -141,6 +142,12 @@ class _InMemoryDocRef extends Fake
 
   @override
   Future<void> set(Map<String, dynamic> data, [SetOptions? options]) async {
+    if (db.throwPermissionDeniedOnWrite) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+      );
+    }
     if (db.throwUnavailableOnWrite) {
       throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
     }
@@ -150,6 +157,12 @@ class _InMemoryDocRef extends Fake
 
   @override
   Future<void> update(Map<Object, Object?> data) async {
+    if (db.throwPermissionDeniedOnWrite) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+      );
+    }
     if (db.throwUnavailableOnWrite) {
       throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
     }
@@ -1185,5 +1198,139 @@ void main() {
         SyncStatus.synced,
       );
     });
+
+    test(
+      '17.7. Failed upload schedules bounded backoff; item retries after due time',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final store = PrefsProfileStore(prefs);
+        final localRepo = LocalProfileRepository(
+          store,
+          enableCloudSyncQueue: true,
+        );
+        addTearDown(localRepo.dispose);
+
+        final profile = await localRepo.ensureActiveProfile();
+        await localRepo.recordMatch(
+          profileId: profile.uid,
+          gameType: 'tic_tac_toe',
+          mode: 'solo_ai',
+          opponentName: 'Notebook AI',
+          isWin: true,
+          isDraw: false,
+          myScore: 1,
+          opponentScore: 0,
+        );
+
+        final firestore = _InMemoryFirestore();
+        final auth = _MockFirebaseAuth();
+        final user = makeUser('uid-backoff', email: 'b@example.com');
+        when(() => auth.currentUser).thenReturn(user);
+        final cloudRepo = CloudSyncRepository(
+          firestore: firestore,
+          auth: auth,
+        );
+
+        var now = DateTime.utc(2026, 1, 1, 12);
+        final service = CloudSyncService(
+          localRepo: localRepo,
+          cloudRepo: cloudRepo,
+          firebaseEnabled: true,
+          isOnline: () async => true,
+          clock: () => now,
+        );
+
+        // First attempt fails (writes unavailable): the match item stays
+        // queued with retryCount=1 and a 2s backoff from the injected clock.
+        firestore.throwUnavailableOnWrite = true;
+        final first = await service.syncNow(ignoreBackoff: false);
+        expect(first.status, SyncStatus.failed);
+
+        final afterFirst = await localRepo.getPendingSyncItems();
+        final matchItem = afterFirst.firstWhere(
+          (i) => i.entityType == SyncEntityType.match,
+        );
+        expect(matchItem.retryCount, 1);
+        expect(matchItem.nextRetryAtMs, now.millisecondsSinceEpoch + 2000);
+        expect(matchItem.lastError, contains('Network unavailable'));
+        expect(firestore.docs, isEmpty);
+
+        // Writes recover; once the backoff is due the retry drains.
+        firestore.throwUnavailableOnWrite = false;
+        now = now.add(const Duration(milliseconds: 2001));
+        final retried = await service.syncNow(ignoreBackoff: false);
+        expect(retried.status, SyncStatus.synced);
+        expect(await localRepo.getPendingSyncItems(), isEmpty);
+        expect(
+          firestore.docs.keys.any(
+            (k) => k.startsWith('users/uid-backoff/matches/'),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      '17.7. Permission-denied uploads stay queued with a friendly denial message',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final store = PrefsProfileStore(prefs);
+        final localRepo = LocalProfileRepository(
+          store,
+          enableCloudSyncQueue: true,
+        );
+        addTearDown(localRepo.dispose);
+
+        final profile = await localRepo.ensureActiveProfile();
+        await localRepo.recordMatch(
+          profileId: profile.uid,
+          gameType: 'tic_tac_toe',
+          mode: 'solo_ai',
+          opponentName: 'Notebook AI',
+          isWin: true,
+          isDraw: false,
+          myScore: 1,
+          opponentScore: 0,
+        );
+
+        final firestore = _InMemoryFirestore();
+        final auth = _MockFirebaseAuth();
+        final user = makeUser('uid-denied', email: 'd@example.com');
+        when(() => auth.currentUser).thenReturn(user);
+        final cloudRepo = CloudSyncRepository(
+          firestore: firestore,
+          auth: auth,
+        );
+
+        final service = CloudSyncService(
+          localRepo: localRepo,
+          cloudRepo: cloudRepo,
+          firebaseEnabled: true,
+          isOnline: () async => true,
+        );
+
+        firestore.throwPermissionDeniedOnWrite = true;
+        final result = await service.syncNow();
+        expect(result.status, SyncStatus.failed);
+        expect(
+          result.errorMessage,
+          'Cloud sync denied by account permissions.',
+        );
+
+        // Nothing was dropped or written: every item remains queued for
+        // a later retry once permissions are fixed.
+        final pending = await localRepo.getPendingSyncItems();
+        expect(pending, isNotEmpty);
+        expect(pending.every((i) => i.retryCount >= 1), isTrue);
+        expect(firestore.docs, isEmpty);
+
+        firestore.throwPermissionDeniedOnWrite = false;
+        final recovered = await service.syncNow();
+        expect(recovered.status, SyncStatus.synced);
+        expect(await localRepo.getPendingSyncItems(), isEmpty);
+      },
+    );
   });
 }

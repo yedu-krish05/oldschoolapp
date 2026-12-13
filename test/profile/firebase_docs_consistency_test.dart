@@ -33,6 +33,10 @@ void main() {
         expect(firebaseSetup, contains('sync_queue'));
         expect(firebaseSetup, contains('SharedPreferences fallback queue'));
 
+        // Phase 17.1 remote management is documented as pending deployment.
+        expect(firebaseSetup, contains('appConfig/remote'));
+        expect(firebaseSetup, contains('PENDING DEPLOYMENT'));
+
         // Stubbed Blaze/Storage features are documented as such.
         expect(firebaseSetup, contains('UnsupportedError'));
       },

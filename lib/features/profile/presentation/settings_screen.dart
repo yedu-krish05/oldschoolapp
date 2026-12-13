@@ -21,7 +21,7 @@ class SettingsScreen extends ConsumerWidget {
     final bootstrap = ref.watch(profileBootstrapProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Notebook Settings')),
+      appBar: AppBar(title: const Text('Old School Settings')),
       body: RuledPaperBackground(
         showMargin: false,
         child: ListView(
@@ -81,7 +81,9 @@ class SettingsScreen extends ConsumerWidget {
                   Divider(height: 1, color: colors.ruledLine),
                   SwitchListTile(
                     title: const Text('Reduced Motion'),
-                    subtitle: const Text('Minimize board transitions and animations'),
+                    subtitle: const Text(
+                      'Minimize board transitions and animations',
+                    ),
                     value: settings.reducedMotion,
                     onChanged: notifier.setReducedMotion,
                   ),
@@ -178,6 +180,13 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
             const CloudSyncStatusCard(),
+            const SizedBox(height: 14),
+            InkButton(
+              label: 'Release Notes',
+              icon: Icons.description_outlined,
+              expanded: true,
+              onPressed: () => context.push('/updates/release-notes'),
+            ),
           ],
         ),
       ),
@@ -214,7 +223,7 @@ class SettingsScreen extends ConsumerWidget {
                     controller: usernameCtrl,
                     maxLength: 24,
                     decoration: const InputDecoration(
-                      labelText: 'Notebook Handle (optional)',
+                      labelText: 'Old School Handle (optional)',
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -284,7 +293,8 @@ class SettingsScreen extends ConsumerWidget {
                         final err = ref.read(authControllerProvider).error;
                         setDialogState(() {
                           submitting = false;
-                          linkError = err?.toString() ??
+                          linkError =
+                              err?.toString() ??
                               'Could not upgrade guest account.';
                         });
                       }
@@ -309,7 +319,9 @@ class SettingsScreen extends ConsumerWidget {
     if (upgraded == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Guest account upgraded! Your account ID was preserved.'),
+          content: Text(
+            'Guest account upgraded! Your account ID was preserved.',
+          ),
         ),
       );
     }

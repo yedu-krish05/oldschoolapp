@@ -37,6 +37,7 @@ class FirebaseAuthRepository implements AuthRepository {
       displayName: resolvedName,
       isAnonymous: fallbackIsAnonymous ?? user.isAnonymous,
       providerIds: user.providerData.map((e) => e.providerId).toList(),
+      emailVerified: user.emailVerified,
     );
   }
 
@@ -98,6 +99,7 @@ class FirebaseAuthRepository implements AuthRepository {
         message: 'Registration did not return an authenticated account.',
       );
     }
+    await _trySendVerificationEmail(user);
     if (trimmedName.isNotEmpty) {
       try {
         await user.updateDisplayName(trimmedName);
@@ -119,6 +121,40 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordReset(String email) {
     return _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
+  @override
+  Future<void> sendEmailVerification() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('No signed-in user to send a verification email to.');
+    }
+    await user.sendEmailVerification();
+  }
+
+  @override
+  Future<AppUser?> refreshCurrentUser() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    await user.reload();
+    final mapped = _mapUser(_auth.currentUser ?? user);
+    // authStateChanges() does not emit on reload(); push the refreshed
+    // user (notably emailVerified) through the manual refresh channel.
+    if (mapped != null && !_userRefreshController.isClosed) {
+      _userRefreshController.add(mapped);
+    }
+    return mapped;
+  }
+
+  /// Best-effort verification email: a delivery failure must never destroy
+  /// a successfully created/linked account. The user can resend later
+  /// from the verification screen.
+  Future<void> _trySendVerificationEmail(User user) async {
+    try {
+      await user.sendEmailVerification();
+    } catch (_) {
+      // Non-fatal by design (see above).
+    }
   }
 
   @override
@@ -194,6 +230,7 @@ class FirebaseAuthRepository implements AuthRepository {
     );
     final linkedCred = await user.linkWithCredential(credential);
     final linkedUser = linkedCred.user ?? user;
+    await _trySendVerificationEmail(linkedUser);
     if (trimmedName.isNotEmpty) {
       try {
         await linkedUser.updateDisplayName(trimmedName);
@@ -253,6 +290,14 @@ class UnconfiguredAuthRepository implements AuthRepository {
 
   @override
   Future<void> sendPasswordReset(String email) async => _unconfigured();
+
+  @override
+  Future<void> sendEmailVerification() async => _unconfigured();
+
+  @override
+  // Nobody is ever signed in in unconfigured mode; null keeps the
+  // app-resume refresh hook a safe no-op.
+  Future<AppUser?> refreshCurrentUser() async => null;
 
   @override
   Future<AppUser> signInAsGuest({String? username}) async => _unconfigured();

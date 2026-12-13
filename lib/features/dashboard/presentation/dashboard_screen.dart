@@ -12,6 +12,8 @@ import 'package:the_notebook_club/features/leaderboards/data/leaderboard_reposit
 import 'package:the_notebook_club/features/profile/data/profile_repository.dart';
 import 'package:the_notebook_club/features/profile/domain/player_profile.dart';
 import 'package:the_notebook_club/features/profile/presentation/profile_providers.dart';
+import 'package:the_notebook_club/features/remote_config/presentation/optional_update_banner.dart';
+import 'package:the_notebook_club/features/remote_config/presentation/remote_config_providers.dart';
 import 'package:the_notebook_club/features/social/data/social_repository.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -24,12 +26,25 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String _searchQuery = '';
   GameCategory _selectedCategory = GameCategory.all;
+  bool _updateBannerDismissed = false;
 
   String _greeting() {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
+  }
+
+  Future<void> _openOptionalUpdate(String url) async {
+    final opened = await ref.read(appUpdateLauncherProvider).openHttpsUrl(url);
+    if (!mounted || opened) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Could not open the update link. Please try again later.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -46,9 +61,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final notifications =
         ref.watch(notificationsProvider).valueOrNull ?? const [];
     final unreadNotifs = notifications.where((n) => !n.read).length;
+    final policy = ref.watch(remotePolicyControllerProvider);
 
     final displayName =
-        profile?.username ?? authUser?.displayName ?? 'Notebook Guest';
+        profile?.username ?? authUser?.displayName ?? 'Old School Guest';
 
     final filteredGames = GameCatalog.all.where((g) {
       final matchesCat =
@@ -72,8 +88,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return CustomScrollView(
       slivers: [
+        // The shell Scaffold has no AppBar, so the body extends behind the
+        // status bar. Add the system top inset to the 14px design padding
+        // so the greeting header clears the status bar / notch on device.
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            14 + MediaQuery.viewPaddingOf(context).top,
+            16,
+            32,
+          ),
           sliver: SliverList.list(
             children: [
               // Top Greeting + Profile Header
@@ -149,7 +173,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
               // Six Game Cards
               NotebookSectionHeader(
-                title: 'Notebook Games',
+                title: 'Old School Games',
                 accentColor: colors.accentBlue,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -238,10 +262,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       children: [
                         InkButton(
                           label: 'Create Room',
-                            icon: Icons.add_box_outlined,
-                            color: colors.accentGreen,
-                            onPressed: () => context.push('/lan/create'),
-                          ),
+                          icon: Icons.add_box_outlined,
+                          color: colors.accentGreen,
+                          onPressed: () => context.push('/lan/create'),
+                        ),
                         InkButton(
                           label: 'Join Room',
                           icon: Icons.qr_code_scanner_rounded,
@@ -255,6 +279,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+
+              if (policy.status == RemotePolicyStatus.optionalUpdate &&
+                  !_updateBannerDismissed &&
+                  policy.config != null) ...[
+                OptionalUpdateBanner(
+                  config: policy.config!,
+                  onUpdatePressed: () =>
+                      _openOptionalUpdate(policy.config!.apkUrl),
+                  onDismiss: () =>
+                      setState(() => _updateBannerDismissed = true),
+                ),
+                const SizedBox(height: 24),
+              ],
 
               // Friends Online Strip
               NotebookSectionHeader(
@@ -924,7 +961,7 @@ class _LeaderboardPreviewCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(
-                'Complete online matches to climb the Club leaderboard!',
+                'Complete online matches to climb the Old School leaderboard!',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             )

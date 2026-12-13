@@ -386,6 +386,18 @@ class LanRoomManager {
     );
   }
 
+  /// Whether at least two players are present and every player in the
+  /// room order is both connected and explicitly Ready. This is the
+  /// single server-side readiness predicate used by both the auto-start
+  /// path in [setPlayerReady] and the explicit [startGame] transition.
+  bool _everyoneReady(_HostedRoom room) =>
+      room.playerOrder.length >= 2 &&
+      room.playerOrder.every(
+        (id) =>
+            room.players[id]?.ready == true &&
+            room.players[id]?.connected == true,
+      );
+
   /// Marks a member ready/unready while in `waiting`. Transitions to `setup`
   /// or `playing` automatically once >= 2 players are present and all are ready.
   bool setPlayerReady({
@@ -410,12 +422,7 @@ class LanRoomManager {
       return false;
     }
 
-    final everyoneReady = room.playerOrder.length >= 2 &&
-        room.playerOrder.every(
-          (id) =>
-              room.players[id]?.ready == true &&
-              room.players[id]?.connected == true,
-        );
+    final everyoneReady = _everyoneReady(room);
     if (everyoneReady) {
       _initializeMatchState(room);
       return true;
@@ -449,6 +456,12 @@ class LanRoomManager {
       throw const LanRoomException(
         'not_enough_players',
         'At least 2 connected players are required to start.',
+      );
+    }
+    if (!_everyoneReady(room)) {
+      throw const LanRoomException(
+        'players_not_ready',
+        'All players must be Ready before the host can start the game.',
       );
     }
     room.updatedAt = _nowMs();

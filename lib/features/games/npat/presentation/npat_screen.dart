@@ -326,7 +326,7 @@ class _NpatLocalScreenState extends ConsumerState<NpatLocalScreen>
   List<String> get _playerIds => const ['p1', 'p2'];
   Map<String, String> get _playerNames => {
         'p1': _vsAi ? 'You' : 'Player 1',
-        'p2': _vsAi ? 'Notebook AI' : 'Player 2',
+        'p2': _vsAi ? 'Old School AI' : 'Player 2',
       };
 
   @override
@@ -530,7 +530,7 @@ class _NpatLocalScreenState extends ConsumerState<NpatLocalScreen>
                     recordCompletedMatchOnce(
                       gameType: GameType.npat,
                       mode: widget.mode,
-                      opponentName: _vsAi ? 'Notebook AI' : 'Player 2',
+                      opponentName: _vsAi ? 'Old School AI' : 'Player 2',
                       isWin: isWin,
                       isDraw: isDraw,
                       myScore: p1Score,

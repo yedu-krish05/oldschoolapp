@@ -76,7 +76,7 @@ class LanQrPayload extends Equatable {
       decoded = jsonDecode(trimmed);
     } catch (_) {
       throw const LanQrValidationException(
-        'Invalid QR code format. Expected Notebook Club LAN connection data.',
+        'Invalid QR code format. Expected Old School LAN connection data.',
       );
     }
 
@@ -87,7 +87,7 @@ class LanQrPayload extends Equatable {
     final map = Map<String, dynamic>.from(decoded);
     if (map['app'] != appIdentifier) {
       throw const LanQrValidationException(
-        'This QR code is not a Notebook Club LAN room.',
+        'This QR code is not an Old School LAN room.',
       );
     }
 

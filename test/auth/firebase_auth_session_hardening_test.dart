@@ -95,14 +95,18 @@ void main() {
       String? email,
       String? displayName,
       bool isAnonymous = false,
+      bool emailVerified = false,
+      List<UserInfo> providerData = const [],
     }) {
       final u = _MockFirebaseUser();
       when(() => u.uid).thenReturn(uid);
       when(() => u.email).thenReturn(email);
       when(() => u.displayName).thenReturn(displayName);
       when(() => u.isAnonymous).thenReturn(isAnonymous);
-      when(() => u.providerData).thenReturn(const []);
+      when(() => u.emailVerified).thenReturn(emailVerified);
+      when(() => u.providerData).thenReturn(providerData);
       when(() => u.updateDisplayName(any())).thenAnswer((_) async {});
+      when(() => u.sendEmailVerification()).thenAnswer((_) async {});
       when(() => u.reload()).thenAnswer((_) async {});
       return u;
     }

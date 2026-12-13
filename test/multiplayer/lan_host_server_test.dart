@@ -353,6 +353,9 @@ void main() {
         'clientToken': 'guest-secret-1',
       });
       await ws2.nextWhere((m) => m.type == LanMessageType.roomState);
+      ws2.send(LanMessageType.playerReady, {'ready': true});
+      await ws2.nextWhere((m) => m.type == LanMessageType.roomState);
+      server.setHostReady(roomId: room.roomId, hostPlayerId: 'host-1', ready: true);
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await ws2.nextWhere((m) => m.type == LanMessageType.gameStart);
       await ws2.close();
@@ -423,6 +426,13 @@ void main() {
         'username': 'Bob',
       });
       await activeGuest.nextWhere((m) => m.type == LanMessageType.roomState);
+      activeGuest.send(LanMessageType.playerReady, {'ready': true});
+      await activeGuest.nextWhere((m) => m.type == LanMessageType.roomState);
+      server.setHostReady(
+        roomId: activeRoom.roomId,
+        hostPlayerId: 'h-active',
+        ready: true,
+      );
       server.startHostedGame(
         roomId: activeRoom.roomId,
         hostPlayerId: 'h-active',

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Semantic color tokens for The Notebook Club's paper-and-ink design system.
+/// Semantic color tokens for Old School's paper-and-ink design system.
 @immutable
 class NotebookColors extends ThemeExtension<NotebookColors> {
   const NotebookColors({

@@ -45,6 +45,85 @@ service cloud.firestore {
       ];
     }
 
+    // Phase 17.1: remote app management authorization. Administrators are
+    // provisioned exclusively via the Firebase Console (admins/{uid}
+    // documents); no client may ever write to that collection, and no
+    // client-supplied boolean is trusted.
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidHttpsUrl(val) {
+      return val is string
+        && val.size() >= 10
+        && val.size() <= 500
+        && val.matches('^https://[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9](:[0-9]+)?(/[^\\s]*)?$');
+    }
+
+    function validRemoteConfig(data) {
+      return data.schemaVersion is int
+        && data.schemaVersion == 1
+        && data.maintenanceEnabled is bool
+        && data.maintenanceMessage is string
+        && data.maintenanceMessage.size() <= 300
+        && (data.maintenanceReturnAt == null
+            || data.maintenanceReturnAt is timestamp)
+        && isValidString(data.latestVersionName, 1, 32)
+        && data.latestVersionCode is int
+        && data.latestVersionCode >= 1
+        && data.minSupportedVersionCode is int
+        && data.minSupportedVersionCode >= 1
+        && data.minSupportedVersionCode <= data.latestVersionCode
+        && data.policyExpiresAt is timestamp
+        && isValidHttpsUrl(data.apkUrl)
+        && (!('updateMessage' in data)
+            || (data.updateMessage is string
+                && data.updateMessage.size() <= 300))
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid
+        && hasNoPrivilegedKeys(data);
+    }
+
+    // Firestore rules have no list iterator, so per-entry validation is
+    // unrolled over the maximum note count (20). The size guard is
+    // checked first within each entry (logical OR short-circuits).
+    function isValidNoteAt(notes, idx) {
+      return notes.size() <= idx
+        || (notes[idx] is string && notes[idx].size() <= 200);
+    }
+
+    function validReleaseNote(data, versionCode) {
+      return data.versionCode == versionCode
+        && isValidString(data.versionName, 1, 32)
+        && data.releaseDate is timestamp
+        && data.notes is list
+        && data.notes.size() <= 20
+        && isValidNoteAt(data.notes, 0)
+        && isValidNoteAt(data.notes, 1)
+        && isValidNoteAt(data.notes, 2)
+        && isValidNoteAt(data.notes, 3)
+        && isValidNoteAt(data.notes, 4)
+        && isValidNoteAt(data.notes, 5)
+        && isValidNoteAt(data.notes, 6)
+        && isValidNoteAt(data.notes, 7)
+        && isValidNoteAt(data.notes, 8)
+        && isValidNoteAt(data.notes, 9)
+        && isValidNoteAt(data.notes, 10)
+        && isValidNoteAt(data.notes, 11)
+        && isValidNoteAt(data.notes, 12)
+        && isValidNoteAt(data.notes, 13)
+        && isValidNoteAt(data.notes, 14)
+        && isValidNoteAt(data.notes, 15)
+        && isValidNoteAt(data.notes, 16)
+        && isValidNoteAt(data.notes, 17)
+        && isValidNoteAt(data.notes, 18)
+        && isValidNoteAt(data.notes, 19)
+        && (!('title' in data)
+            || (data.title is string && data.title.size() <= 80))
+        && hasNoPrivilegedKeys(data);
+    }
+
     // Owner-scoped account root document.
     match /users/{uid} {
       allow read: if isOwner(uid);
@@ -170,6 +249,30 @@ service cloud.firestore {
           && hasNoPrivilegedKeys(request.resource.data);
         allow update, delete: if false;
       }
+    }
+
+    // Phase 17.1 remote app management configuration (pending deployment).
+    // Public read of non-sensitive config only; writes are administrator
+    // only and fully validated. Deletion of the config document is denied.
+    match /appConfig/remote {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && validRemoteConfig(request.resource.data);
+      allow delete: if false;
+
+      match /releaseNotes/{versionCode} {
+        allow read: if true;
+        allow create, update: if isAdmin()
+          && validReleaseNote(request.resource.data, versionCode);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Administrator roster. Provisioned and revoked only through the
+    // Firebase Console; clients may read only their own document.
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
     }
 
     // Deny all legacy online multiplayer, social, and unsafe top-level collections.

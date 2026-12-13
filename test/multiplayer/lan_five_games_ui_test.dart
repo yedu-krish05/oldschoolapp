@@ -127,6 +127,18 @@ void main() {
       });
       await tester.pumpAndSettle();
 
+      await tester.runAsync(() async {
+        await h.controller.setReady(true);
+        await guest.setReady(true);
+        await _waitSession(
+          h.controller,
+          (s) =>
+              s.snapshot != null &&
+              s.snapshot!.players.values.every((p) => p.ready),
+        );
+      });
+      await tester.pumpAndSettle();
+
       await tester.ensureVisible(find.text('Start Game'));
       await tester.tap(find.text('Start Game'));
       await tester.pumpAndSettle();
@@ -194,6 +206,18 @@ void main() {
         await _waitSession(
           h.controller,
           (s) => s.snapshot?.players.containsKey('guest-dab') == true,
+        );
+      });
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(() async {
+        await h.controller.setReady(true);
+        await guest.setReady(true);
+        await _waitSession(
+          h.controller,
+          (s) =>
+              s.snapshot != null &&
+              s.snapshot!.players.values.every((p) => p.ready),
         );
       });
       await tester.pumpAndSettle();
@@ -311,6 +335,18 @@ void main() {
       });
       await tester.pumpAndSettle();
 
+      await tester.runAsync(() async {
+        await h.controller.setReady(true);
+        await guest.setReady(true);
+        await _waitSession(
+          h.controller,
+          (s) =>
+              s.snapshot != null &&
+              s.snapshot!.players.values.every((p) => p.ready),
+        );
+      });
+      await tester.pumpAndSettle();
+
       await tester.ensureVisible(find.text('Start Game'));
       await tester.tap(find.text('Start Game'));
       await tester.pumpAndSettle();
@@ -392,6 +428,18 @@ void main() {
       });
       await tester.pumpAndSettle();
 
+      await tester.runAsync(() async {
+        await h.controller.setReady(true);
+        await guest.setReady(true);
+        await _waitSession(
+          h.controller,
+          (s) =>
+              s.snapshot != null &&
+              s.snapshot!.players.values.every((p) => p.ready),
+        );
+      });
+      await tester.pumpAndSettle();
+
       await tester.ensureVisible(find.text('Start Game'));
       await tester.tap(find.text('Start Game'));
       await tester.pumpAndSettle();
@@ -469,6 +517,18 @@ void main() {
         await _waitSession(
           h.controller,
           (s) => s.snapshot?.players.containsKey('guest-bs') == true,
+        );
+      });
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(() async {
+        await h.controller.setReady(true);
+        await guest.setReady(true);
+        await _waitSession(
+          h.controller,
+          (s) =>
+              s.snapshot != null &&
+              s.snapshot!.players.values.every((p) => p.ready),
         );
       });
       await tester.pumpAndSettle();

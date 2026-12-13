@@ -315,6 +315,16 @@ void main() {
             reason: game.id,
           );
 
+          server.roomManager.setPlayerReady(
+            roomId: room.roomId,
+            playerId: hostId,
+            ready: true,
+          );
+          server.roomManager.setPlayerReady(
+            roomId: room.roomId,
+            playerId: guestId,
+            ready: true,
+          );
           // The legitimate in-process host still controls the room.
           server.startHostedGame(roomId: room.roomId, hostPlayerId: hostId);
 

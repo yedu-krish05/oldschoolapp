@@ -114,6 +114,11 @@ void main() {
       final startFut = client.roomStream.firstWhere(
         (r) => r?.status == LanRoomStatus.playing,
       );
+      server.setHostReady(
+        roomId: room.roomId,
+        hostPlayerId: 'host-1',
+        ready: true,
+      );
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await startFut;
 
@@ -189,6 +194,15 @@ void main() {
         username: 'Bob',
         playerId: 'bob-fixed-id',
         clientToken: 'bob-secret',
+      );
+      await client.setReady(true);
+      await client.roomStream.firstWhere(
+        (r) => r?.players['bob-fixed-id']?.ready == true,
+      );
+      server.setHostReady(
+        roomId: room.roomId,
+        hostPlayerId: 'host-1',
+        ready: true,
       );
       server.startHostedGame(roomId: room.roomId, hostPlayerId: 'host-1');
       await client.roomStream.firstWhere((r) => r?.status == LanRoomStatus.playing);
@@ -275,6 +289,15 @@ void main() {
         username: 'Bob',
         playerId: 'guest-bs',
       );
+      await bsGuest.setReady(true);
+      await bsGuest.roomStream.firstWhere(
+        (r) => r?.players['guest-bs']?.ready == true,
+      );
+      server.setHostReady(
+        roomId: bsRoom.roomId,
+        hostPlayerId: 'host-bs',
+        ready: true,
+      );
       server.startHostedGame(roomId: bsRoom.roomId, hostPlayerId: 'host-bs');
       await bsGuest.roomStream.firstWhere((r) => r?.status == LanRoomStatus.setup);
 
@@ -316,6 +339,15 @@ void main() {
         roomCode: hmRoom.roomCode,
         username: 'Bob',
         playerId: 'guest-hm',
+      );
+      await hmGuest.setReady(true);
+      await hmGuest.roomStream.firstWhere(
+        (r) => r?.players['guest-hm']?.ready == true,
+      );
+      server.setHostReady(
+        roomId: hmRoom.roomId,
+        hostPlayerId: 'host-hm',
+        ready: true,
       );
       server.startHostedGame(roomId: hmRoom.roomId, hostPlayerId: 'host-hm');
       await hmGuest.roomStream.firstWhere((r) => r?.status == LanRoomStatus.setup);

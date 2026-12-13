@@ -131,14 +131,17 @@ void main() {
       expect(find.text('Lobby Players (2/2)'), findsOneWidget);
 
       await tester.runAsync(() async {
+        await sessionController.setReady(true);
         await guest.setReady(true);
         await waitForSession(
-          (s) => s.snapshot?.players['guest-bob']?.ready == true,
+          (s) =>
+              s.snapshot != null &&
+              s.snapshot!.players.values.every((p) => p.ready),
         );
       });
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Ready'));
-      expect(find.text('Ready'), findsOneWidget);
+      await tester.ensureVisible(find.text('Ready').first);
+      expect(find.text('Ready'), findsWidgets);
 
       await tester.ensureVisible(find.text('Start Game'));
       await tester.tap(find.text('Start Game'));
@@ -357,7 +360,7 @@ void main() {
       await tester.tap(find.text('Apply Invite Data'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('not a Notebook Club LAN room'),
+        find.textContaining('not an Old School LAN room'),
         findsOneWidget,
       );
 

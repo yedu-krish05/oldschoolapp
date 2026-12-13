@@ -47,6 +47,13 @@ void main() {
       );
     }
 
+    void startReady(String roomId, List<String> playerIds) {
+      for (final id in playerIds) {
+        mgr.setPlayerReady(roomId: roomId, playerId: id, ready: true);
+      }
+      mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+    }
+
     LanRoomSnapshot snap(String roomId, String playerId) =>
         mgr.snapshotForPlayer(roomId, playerId)!;
 
@@ -62,7 +69,7 @@ void main() {
       () {
         final roomId = createNpatRoom(roundSeconds: 30);
         join(roomId, 'p2');
-        mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+        startReady(roomId, ['p1', 'p2']);
 
         final hostStart = snap(roomId, 'p1');
         final guestStart = snap(roomId, 'p2');
@@ -101,7 +108,7 @@ void main() {
     test('hides other players answers until the round is finalized', () {
       final roomId = createNpatRoom();
       join(roomId, 'p2');
-      mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+      startReady(roomId, ['p1', 'p2']);
       final letter = NpatState.fromJson(
         snap(roomId, 'p1').gameState,
       ).currentLetter;
@@ -122,7 +129,7 @@ void main() {
     test('auto-finalizes at the authoritative deadline and scores blanks', () {
       final roomId = createNpatRoom(roundSeconds: 20);
       join(roomId, 'p2');
-      mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+      startReady(roomId, ['p1', 'p2']);
       final letter = NpatState.fromJson(
         snap(roomId, 'p1').gameState,
       ).currentLetter;
@@ -159,7 +166,7 @@ void main() {
     test('rejects duplicate and late submissions without changing scoring', () {
       final roomId = createNpatRoom(roundSeconds: 30, totalRounds: 2);
       join(roomId, 'p2');
-      mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+      startReady(roomId, ['p1', 'p2']);
       final letter = NpatState.fromJson(
         snap(roomId, 'p1').gameState,
       ).currentLetter;
@@ -235,7 +242,7 @@ void main() {
       () {
         final roomId = createNpatRoom(roundSeconds: 20, totalRounds: 2);
         join(roomId, 'p2');
-        mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+        startReady(roomId, ['p1', 'p2']);
         final letter = NpatState.fromJson(
           snap(roomId, 'p1').gameState,
         ).currentLetter;
@@ -293,7 +300,7 @@ void main() {
       final roomId = createNpatRoom(maxPlayers: 3, roundSeconds: 20);
       join(roomId, 'p2');
       join(roomId, 'p3');
-      mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+      startReady(roomId, ['p1', 'p2', 'p3']);
       final letter = NpatState.fromJson(
         snap(roomId, 'p1').gameState,
       ).currentLetter;
@@ -353,7 +360,7 @@ void main() {
         join(roomId, 'p2');
         join(roomId, 'p3');
         join(roomId, 'p4');
-        mgr.startGame(roomId: roomId, hostPlayerId: 'p1');
+        startReady(roomId, ['p1', 'p2', 'p3', 'p4']);
         final letter = NpatState.fromJson(
           snap(roomId, 'p1').gameState,
         ).currentLetter;
@@ -404,6 +411,16 @@ void main() {
         playerId: 'p2',
         username: 'p2',
         clientToken: 'tok-p2',
+      );
+      hostMgr.setPlayerReady(
+        roomId: created.roomId,
+        playerId: 'p1',
+        ready: true,
+      );
+      hostMgr.setPlayerReady(
+        roomId: created.roomId,
+        playerId: 'p2',
+        ready: true,
       );
       server.startHostedGame(roomId: created.roomId, hostPlayerId: 'p1');
       final letter = NpatState.fromJson(

@@ -1,5 +1,5 @@
 name: the_notebook_club
-description: "The Notebook Club — Cross-platform nostalgic pen-and-paper multiplayer games."
+description: "Old School — Classic pen-and-paper multiplayer games for Android."
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -33,6 +33,8 @@ dependencies:
   web_socket_channel: ^3.0.3
   qr_flutter: ^4.1.0
   mobile_scanner: ^6.0.7
+  package_info_plus: ^9.0.1
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,6 @@
-# The Notebook Club
+# Old School
 
-**The Notebook Club** is a pen-and-paper multiplayer board and word game collection built with Flutter, Riverpod, and GoRouter for **Android**.
+**Old School** is a pen-and-paper multiplayer board and word game collection built with Flutter, Riverpod, and GoRouter for **Android**.
 
 ## Games Included
 

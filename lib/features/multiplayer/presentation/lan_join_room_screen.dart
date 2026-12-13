@@ -100,7 +100,7 @@ class LanJoinRoomScreenState extends ConsumerState<LanJoinRoomScreen> {
   bool handleScannedQrRaw(String raw, {bool autoJoin = true}) {
     final parsed = LanQrPayload.tryParse(raw);
     if (parsed == null) {
-      String message = 'Invalid QR code. Scan a Notebook Club LAN room QR.';
+      String message = 'Invalid QR code. Scan an Old School LAN room QR.';
       try {
         LanQrPayload.parse(raw);
       } on LanQrValidationException catch (e) {

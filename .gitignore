@@ -50,6 +50,7 @@ app.*.map.json
 firebase-debug.log
 firebase-debug.*.log
 .firebase/
+test/rules/node_modules/
 
 # Local secrets and signing material
 .env

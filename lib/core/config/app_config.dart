@@ -4,7 +4,7 @@
 class AppConfig {
   const AppConfig._();
 
-  static const String appName = 'The Notebook Club';
+  static const String appName = 'Old School';
   static const String appTagline = 'Classic pen-and-paper games, reimagined.';
 
   /// Firebase cloud integration is strictly opt-in (`--dart-define=ENABLE_FIREBASE=true`).

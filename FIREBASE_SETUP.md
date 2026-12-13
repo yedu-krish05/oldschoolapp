@@ -1,6 +1,6 @@
-# FIREBASE_SETUP.md — The Notebook Club
+# FIREBASE_SETUP.md — Old School
 
-Guide to optionally enabling **Firebase Authentication** and **Spark-plan Cloud Firestore backup/synchronization** in **The Notebook Club**.
+Guide to optionally enabling **Firebase Authentication** and **Spark-plan Cloud Firestore backup/synchronization** in **Old School**.
 
 > **Default Behavior**: Firebase is **disabled by default** (`ENABLE_FIREBASE=false`). All six games, local profiles (SQLite on Android with a SharedPreferences fallback), match history, and Android LAN multiplayer run completely offline without Firebase.
 
@@ -90,3 +90,22 @@ Firebase stays disabled unless `ENABLE_FIREBASE=true` is passed at compile time:
   - Without trusted Cloud Functions, client-computed stats and XP under `users/{uid}` are personal backups only and should not be treated as anti-cheat global leaderboards.
   - Club Social and global leaderboards are disabled in Spark builds (their providers require Cloud Functions mode, which is off by default); their screens show an unavailable state instead of querying rule-denied collections. Profile sync, LAN, and offline play are unaffected.
   - Daily challenge reward claims (`Cloud Functions`) and custom photo uploads (`Firebase Storage`) are stubbed out in this architecture: `ProfileRepository.claimDailyChallenge` and `ProfileRepository.uploadAvatarBytes` throw `UnsupportedError`, and `supportsDailyChallengeClaim` is `false`, so the dashboard hides the claim button (showing the XP badge) instead of surfacing that error.
+
+---
+
+## 7. Remote App Management (Phase 17.1 — PENDING DEPLOYMENT)
+
+> ⚠️ **PENDING — NOT YET DEPLOYED.** The `appConfig/remote`, `releaseNotes`, and `admins` rules below exist only in the local `firestore.rules` until an operator deploys them with `firebase deploy --only firestore:rules`. Do not rely on remote maintenance/update behavior until deployment is confirmed.
+
+The app will read public, non-sensitive remote configuration from `appConfig/remote` (maintenance mode/message/return time, latest/minsupported version codes, policy expiry, HTTPS APK URL, optional update message) and release notes from `appConfig/remote/releaseNotes/{versionCode}` (where the `versionCode` field is a string equal to the document ID). Writes are restricted to administrators; deletion of the config document is denied.
+
+**Administrator provisioning (console-only, no app code path):**
+
+1. Firebase console → Authentication → Add user. Create a dedicated administrator account you control; never share it and never embed its credentials in the app or repo.
+2. Note the new user's UID from the console user list (do not invent or guess UIDs).
+3. Firestore console → create collection `admins` → document ID = that exact UID, with fields such as `email` (record only) and `grantedAt` (timestamp). Console writes bypass security rules; the rules deny **all** client writes to `admins`, so users can never self-grant admin.
+4. Optional sanity check: sign in to the Android app with that account (proves the account works; the app has no admin UI and never writes `appConfig` itself).
+5. Publish configuration by editing `appConfig/remote` in the Firestore console. Console writes bypass security rules, so validate every field manually before saving: `schemaVersion` number `1`; `maintenanceEnabled` boolean; `maintenanceMessage` string ≤300 chars; `maintenanceReturnAt` timestamp or null; `latestVersionName` string 1–32 matching the built APK; `latestVersionCode`/`minSupportedVersionCode` numbers ≥1 with min ≤ latest (use the APK's actual version code from `pubspec.yaml`); `policyExpiresAt` a future timestamp; `apkUrl` a real HTTPS URL to the hosted APK (never a placeholder/example URL); `updateMessage` optional string ≤300; `updatedBy` set to the exact admin UID string; `updatedAt` set to a timestamp at publish time.
+6. Publish release notes (optional): under `appConfig/remote`, create subcollection `releaseNotes` with one document per version whose document ID is the version code as a string (e.g. `1`). Fields: `versionCode` string equal to the document ID, `versionName` string 1–32, `releaseDate` timestamp, `notes` array of ≤20 strings (each ≤200 chars), optional `title` string ≤80.
+7. To revoke access, delete the `admins/{uid}` document in the console — effective immediately for SDK writes. Disable or delete the Auth user as well when retiring the account.
+8. Deploy updated rules only with operator approval: `firebase deploy --only firestore:rules,firestore:indexes --project old-school-games-8177e`.

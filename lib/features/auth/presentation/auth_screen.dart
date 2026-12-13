@@ -218,7 +218,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 controller: _usernameCtrl,
                                 textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
-                                  labelText: 'Notebook Handle',
+                                  labelText: 'Old School Handle',
                                   prefixIcon: Icon(Icons.badge_outlined),
                                 ),
                                 validator: (v) {

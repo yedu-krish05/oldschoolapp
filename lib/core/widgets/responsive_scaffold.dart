@@ -80,7 +80,7 @@ class ResponsiveScaffold extends StatelessWidget {
                                     color: colors.accentBlue, size: 28),
                                 const SizedBox(width: 10),
                                 Text(
-                                  'Notebook Club',
+                                  'Old School',
                                   style: NotebookTheme.handwritten(
                                     fontSize: 24,
                                     color: colors.ink,
