@@ -68,3 +68,4 @@ flutter build apk
 
 - **No Internet Matchmaking**: Multiplayer is local-device (Pass-and-Play) and local-network (Android LAN) only; internet multiplayer is not active.
 - **Firebase Spark Plan Quotas**: Live Firebase usage is bounded by Spark daily limits (Cloud Firestore: 50,000 reads/day, 20,000 writes/day, 1 GiB storage; Email resets: 150/day). Features requiring Blaze (Cloud Functions daily challenge claims, Phone/SMS auth) and Firebase Storage photo uploads are stubbed out in this architecture.
+"# oldschoolapp" 
